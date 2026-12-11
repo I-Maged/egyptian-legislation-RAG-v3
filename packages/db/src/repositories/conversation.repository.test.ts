@@ -180,6 +180,75 @@ describe("conversation repository", () => {
     }
   });
 
+  it("orders stored citations by rank ascending", async () => {
+    const documentId = `order-doc-${suffix}`;
+    const firstChunkId = `order-chunk-1-${suffix}`;
+    const secondChunkId = `order-chunk-2-${suffix}`;
+
+    await prisma.lawDocument.create({
+      data: {
+        id: documentId,
+        lawName: "قانون العمل",
+        lawNumber: "148",
+        year: "2019",
+        jurisdiction: "EG",
+        language: "ar",
+        sourceFile: "labour.pdf",
+      },
+    });
+
+    await prisma.lawChunk.createMany({
+      data: [
+        {
+          id: firstChunkId,
+          documentId,
+          articleNumber: "1",
+          text: "المادة الأولى.",
+          textForEmbedding: "المادة الأولى.",
+        },
+        {
+          id: secondChunkId,
+          documentId,
+          articleNumber: "2",
+          text: "المادة الثانية.",
+          textForEmbedding: "المادة الثانية.",
+        },
+      ],
+    });
+
+    try {
+      const conversation = await createConversation({ userId: testUserId });
+
+      // Insert in reverse rank order to prove the read path does the sorting.
+      await appendMessage({
+        conversationId: conversation.id,
+        role: "ASSISTANT",
+        content: "المادة [1] ثم [2].",
+        ragRun: {
+          model: "gemma4",
+          citations: [
+            { chunkId: secondChunkId, rank: 2 },
+            { chunkId: firstChunkId, rank: 1 },
+          ],
+        },
+      });
+
+      const loaded = await getConversationForUser(conversation.id, testUserId);
+
+      expect(
+        loaded?.messages[0]?.ragRun?.citations.map((citation) => citation.rank),
+      ).toEqual([1, 2]);
+    } finally {
+      await prisma.ragCitation.deleteMany({
+        where: { chunkId: { in: [firstChunkId, secondChunkId] } },
+      });
+      await prisma.lawChunk.deleteMany({
+        where: { id: { in: [firstChunkId, secondChunkId] } },
+      });
+      await prisma.lawDocument.delete({ where: { id: documentId } });
+    }
+  });
+
   it("lists only the owner's conversations, newest activity first, with message counts", async () => {
     const first = await createConversation({
       userId: testUserId,

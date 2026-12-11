@@ -58,6 +58,7 @@ export async function getConversationForUser(id: string, userId: string) {
           ragRun: {
             include: {
               citations: {
+                orderBy: { rank: "asc" },
                 include: { chunk: { include: { document: true } } },
               },
             },
