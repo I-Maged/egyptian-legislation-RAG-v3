@@ -122,6 +122,64 @@ describe("conversation repository", () => {
     expect(message.ragRun!.totalTimeMs).toBe(950);
   });
 
+  it("loads stored rag citations with their chunk and document", async () => {
+    const documentId = `test-doc-${suffix}`;
+    const chunkId = `test-chunk-${suffix}`;
+
+    await prisma.lawDocument.create({
+      data: {
+        id: documentId,
+        lawName: "قانون العمل",
+        lawNumber: "148",
+        year: "2019",
+        jurisdiction: "EG",
+        language: "ar",
+        sourceFile: "labour.pdf",
+      },
+    });
+
+    await prisma.lawChunk.create({
+      data: {
+        id: chunkId,
+        documentId,
+        articleNumber: "241",
+        text: "النص القانوني.",
+        textForEmbedding: "النص القانوني.",
+        sourcePageStart: 10,
+        sourcePageEnd: 11,
+      },
+    });
+
+    try {
+      const conversation = await createConversation({ userId: testUserId });
+
+      await appendMessage({
+        conversationId: conversation.id,
+        role: "ASSISTANT",
+        content: "المادة [1].",
+        ragRun: {
+          model: "gemma4",
+          citations: [{ chunkId, rank: 1, score: 0.9 }],
+        },
+      });
+
+      const loaded = await getConversationForUser(conversation.id, testUserId);
+
+      expect(loaded?.messages[0]?.ragRun?.citations[0]).toMatchObject({
+        rank: 1,
+        chunkId,
+        chunk: {
+          articleNumber: "241",
+          document: { lawName: "قانون العمل" },
+        },
+      });
+    } finally {
+      await prisma.ragCitation.deleteMany({ where: { chunkId } });
+      await prisma.lawChunk.delete({ where: { id: chunkId } });
+      await prisma.lawDocument.delete({ where: { id: documentId } });
+    }
+  });
+
   it("lists only the owner's conversations, newest activity first, with message counts", async () => {
     const first = await createConversation({
       userId: testUserId,

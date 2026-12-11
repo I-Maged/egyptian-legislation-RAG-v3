@@ -16,6 +16,23 @@ vi.mock("@/app/actions/auth", () => ({
 const mockedSignIn = vi.mocked(signIn);
 const mockedSignUp = vi.mocked(signUp);
 
+// jsdom does not render React's server-action markers, so inject the exact
+// hidden input that real pages emit: <input type="hidden" name="$ACTION_REF_1"/>
+function addReactActionMarker(container: HTMLElement) {
+  const form = container.querySelector("form");
+
+  if (!form) {
+    throw new Error("Auth form was not rendered.");
+  }
+
+  const marker = document.createElement("input");
+
+  marker.type = "hidden";
+  marker.name = "$ACTION_REF_1";
+
+  form.prepend(marker);
+}
+
 describe("AuthForm", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -104,6 +121,34 @@ describe("AuthForm", () => {
 
     expect(formData.get("email")).toBe("a@b.com");
     expect(formData.get("password")).toBe("secret");
+  });
+
+  it("submits sign-in despite React's hidden $ACTION_REF_1 input", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<AuthForm />);
+
+    addReactActionMarker(container);
+
+    await user.type(screen.getByLabelText("البريد الإلكتروني"), "a@b.com");
+    await user.type(screen.getByLabelText("كلمة المرور"), "secret");
+    await user.click(screen.getByRole("button", { name: "دخول" }));
+
+    expect(mockedSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  it("submits sign-up despite React's hidden $ACTION_REF_1 input", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<AuthForm />);
+
+    await user.click(screen.getByRole("tab", { name: "إنشاء حساب" }));
+    addReactActionMarker(container);
+
+    await user.type(screen.getByLabelText("الاسم"), "Maged");
+    await user.type(screen.getByLabelText("البريد الإلكتروني"), "a@b.com");
+    await user.type(screen.getByLabelText("كلمة المرور"), "secret");
+    await user.click(screen.getByRole("button", { name: "إنشاء الحساب" }));
+
+    expect(mockedSignUp).toHaveBeenCalledTimes(1);
   });
 
   it("displays server-side errors", async () => {

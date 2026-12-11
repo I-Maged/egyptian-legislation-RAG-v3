@@ -6,11 +6,44 @@ import {
   deleteConversation,
 } from "@egyptian-law/db";
 
+import type { ChatCitation } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
 type RouteContext = { params: Promise<{ id: string }> };
+
+type StoredMessage = NonNullable<
+  Awaited<ReturnType<typeof getConversationForUser>>
+>["messages"][number];
+
+function toApiCitations(message: StoredMessage): ChatCitation[] {
+  return (message.ragRun?.citations ?? []).flatMap((stored) => {
+    // The badge id is the stored 1-based retrieval index. Never rebuild it
+    // from the answer text or from the chunk's article number.
+    if (stored.rank === null || stored.rank < 1) {
+      return [];
+    }
+
+    const { chunk } = stored;
+
+    return [
+      {
+        id: `[${stored.rank}]`,
+        chunkId: stored.chunkId,
+        lawName: chunk.document.lawName,
+        lawNumber: chunk.document.lawNumber,
+        year: chunk.document.year,
+        articleNumber: chunk.articleNumber,
+        articleTitle: chunk.articleTitle,
+        text: chunk.text,
+        sourceFile: chunk.document.sourceFile,
+        pageStart: chunk.sourcePageStart,
+        pageEnd: chunk.sourcePageEnd,
+      },
+    ];
+  });
+}
 
 export async function GET(_request: Request, context: RouteContext) {
   const user = await getCurrentUser();
@@ -54,7 +87,10 @@ export async function GET(_request: Request, context: RouteContext) {
         content: message.content,
         createdAt: message.createdAt,
         ...(message.role === "ASSISTANT"
-          ? { myFeedback: feedbackByMessageId.get(message.id) ?? null }
+          ? {
+              myFeedback: feedbackByMessageId.get(message.id) ?? null,
+              citations: toApiCitations(message),
+            }
           : {}),
       })),
     },

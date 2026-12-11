@@ -78,10 +78,11 @@ Notes:
 
 - Ollama is **external**, not containerized. Inside Docker, `localhost` means the web container, so the app talks to Ollama via `OLLAMA_HOST` (default `http://host.docker.internal:11434`, mapped on Linux too via `extra_hosts`).
 - Cloud generation models (e.g. `GENERATION_MODEL=gemma4:cloud`) are an opt-in override: they need `ollama signin` (Ollama.com account) plus internet, and Ollama occasionally retires them. The default is the local `gemma4`.
+- Local thinking models (e.g. `GENERATION_MODEL=gemma4:e2b`) are supported: `GENERATION_THINK=false` (the default) keeps them from spending their whole token budget on an internal trace before answering. To try bounded reasoning, set `GENERATION_THINK=low` (or `medium`/`high`) — no code change needed. `GENERATION_TIMEOUT_MS` (default `120000`) turns a stalled generation into a visible error instead of an endless loading indicator.
 - Images: Postgres (`pgvector/pgvector`) is multi-arch. The web image is currently `linux/amd64` (Apple Silicon runs it via Rosetta 2); `linux/arm64` is planned — see `docker-compose.yml` to build natively.
 - To re-seed from scratch: `docker compose -f docker-compose.pull.yml down -v` (**deletes** the demo database volume), place the dump, then `up -d`.
 - Maintainers: the quickstart above needs a GitHub Release containing `corpus-public.dump` (sanitized public corpus — see `packages/db/seed/data/README.md`); without it, step 2 has nothing to download.
-- Config reference: [`.env.example`](.env.example) (`POSTGRES_*`, `WEB_PORT=3000`, `AUTH_SECRET`, `OLLAMA_HOST`, `EMBEDDING_MODEL=bge-m3`, `GENERATION_MODEL=gemma4`). Use URL-safe `POSTGRES_PASSWORD` (no `@ : / ? #`).
+- Config reference: [`.env.example`](.env.example) (`POSTGRES_*`, `WEB_PORT=3000`, `AUTH_SECRET`, `OLLAMA_HOST`, `EMBEDDING_MODEL=bge-m3`, `GENERATION_MODEL=gemma4`, `GENERATION_THINK=false`, `GENERATION_TIMEOUT_MS=120000`). Use URL-safe `POSTGRES_PASSWORD` (no `@ : / ? #`).
 
 ### 2.2 For contributors (build from source)
 

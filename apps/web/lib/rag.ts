@@ -11,7 +11,8 @@ let service: RagService | undefined;
  * Called per-request (first request wins), so `process.env` is read at
  * container runtime — not at `next build` time. Configure via:
  * `OLLAMA_HOST`, `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`,
- * `EMBEDDING_DIMENSIONS`, `GENERATION_MODEL`.
+ * `EMBEDDING_DIMENSIONS`, `GENERATION_MODEL`, `GENERATION_THINK`,
+ * `GENERATION_TIMEOUT_MS`.
  */
 export function getRagService(): RagService {
   if (service) {
@@ -30,6 +31,17 @@ export function getRagService(): RagService {
       : {}),
     ...(process.env.GENERATION_MODEL?.trim()
       ? { generationModel: process.env.GENERATION_MODEL.trim() }
+      : {}),
+    ...(process.env.GENERATION_THINK?.trim()
+      ? { generationThink: process.env.GENERATION_THINK.trim() }
+      : {}),
+    ...(process.env.GENERATION_TIMEOUT_MS?.trim()
+      ? {
+          generationTimeoutMs: Number.parseInt(
+            process.env.GENERATION_TIMEOUT_MS.trim(),
+            10,
+          ),
+        }
       : {}),
   });
 

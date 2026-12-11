@@ -10,39 +10,24 @@ import {
   getConversationForUser,
 } from "@egyptian-law/db";
 
+import { deriveChatTitle } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
 
 export const runtime = "nodejs";
 
-const MAX_TITLE_LENGTH = 60;
-
-function deriveTitle(query: string): string {
-  return query.length > MAX_TITLE_LENGTH
-    ? `${query.slice(0, MAX_TITLE_LENGTH)}…`
-    : query;
-}
+// Deployed-host execution limit only. It does not affect local dev: a dev
+// tunnel/proxy can still cut the response, so the client reconciles with the
+// saved message instead of losing the answer.
+export const maxDuration = 300;
 
 function buildCitationRecords(response: RagResponse) {
-  const rankByChunkId = new Map<string, { rank: number; score: number }>();
-
-  response.retrieved.forEach((result, index) => {
-    if (!rankByChunkId.has(result.chunk.id)) {
-      rankByChunkId.set(result.chunk.id, {
-        rank: index + 1,
-        score: result.retrievalScore,
-      });
-    }
-  });
-
-  return response.citations.map((citation) => {
-    const retrieval = rankByChunkId.get(citation.chunkId);
-
-    return {
-      chunkId: citation.chunkId,
-      rank: retrieval?.rank ?? null,
-      score: retrieval?.score ?? null,
-    };
-  });
+  // `rank` is the 1-based index used to number the prompt context in
+  // RagService, so it is the only id the answer can legitimately reference.
+  return response.citations.map((citation) => ({
+    chunkId: citation.chunkId,
+    rank: citation.rank,
+    score: response.retrieved[citation.rank - 1]?.retrievalScore ?? null,
+  }));
 }
 
 export async function POST(request: Request) {
@@ -91,7 +76,7 @@ export async function POST(request: Request) {
     } else {
       const created = await createConversation({
         userId: user.id,
-        title: deriveTitle(query),
+        title: deriveChatTitle(query),
       });
 
       conversationId = created.id;

@@ -176,6 +176,7 @@ describe("End-to-end RAG pipeline", () => {
 
     expect(response.citations[0]).toEqual({
       id: "[1]",
+      rank: 1,
       chunkId: chunk.id,
       lawName: "قانون العمل",
       lawNumber: "148",

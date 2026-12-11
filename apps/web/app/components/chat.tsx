@@ -9,10 +9,16 @@ import {
 } from "react";
 
 import {
+  ChatRequestError,
+  deriveChatTitle,
   fetchConversation,
+  fetchConversations,
   sendChatMessage,
 } from "@/lib/api";
-import type { ConversationMessage } from "@/lib/api";
+import type {
+  ConversationMessage,
+  ConversationSummary,
+} from "@/lib/api";
 
 import { formatCitation, formatLawName } from "@/lib/utils/format-citation";
 import { textDirection } from "@/lib/utils/text-direction";
@@ -29,9 +35,119 @@ function toLocalMessages(messages: ConversationMessage[]): Message[] {
     content: message.content,
     persistedId: message.id,
     ...(message.role === "ASSISTANT"
-      ? { feedback: message.myFeedback ?? null }
+      ? {
+          feedback: message.myFeedback ?? null,
+          ...(message.citations ? { citations: message.citations } : {}),
+        }
       : {}),
   }));
+}
+
+interface RecoveredAnswer {
+  conversationId: string;
+  messages: Message[];
+}
+
+function hasVerifiedAnswer(
+  messages: ConversationMessage[],
+  query: string,
+): boolean {
+  const lastUserIndex = messages.reduce(
+    (found, message, index) => (message.role === "USER" ? index : found),
+    -1,
+  );
+
+  if (lastUserIndex < 0 || messages[lastUserIndex]?.content !== query) {
+    return false;
+  }
+
+  return messages
+    .slice(lastUserIndex + 1)
+    .some((message) => message.role === "ASSISTANT");
+}
+
+/**
+ * A proxy may cut the response after the server already saved the answer.
+ * Reconcile with the stored conversation instead of showing a bogus error.
+ */
+async function recoverSavedAnswer(
+  query: string,
+  conversationId: string | null,
+  requestStartedAt: number,
+): Promise<RecoveredAnswer | null> {
+  if (conversationId) {
+    const detail = await fetchConversation(conversationId);
+
+    if (hasVerifiedAnswer(detail.messages, query)) {
+      console.info("[chat-recovery] matched by active conversation", {
+        conversationId,
+      });
+      return {
+        conversationId,
+        messages: toLocalMessages(detail.messages),
+      };
+    }
+
+    console.warn("[chat-recovery] active conversation did not verify", {
+      conversationId,
+    });
+    return null;
+  }
+
+  const conversations = await fetchConversations();
+  const expectedTitle = deriveChatTitle(query);
+  const titleMatches = conversations.filter(
+    (conversation) => conversation.title === expectedTitle,
+  );
+
+  const candidates: Array<{
+    conversation: ConversationSummary;
+    path: "title" | "recency fallback";
+  }> = [
+    ...titleMatches.map((conversation) => ({
+      conversation,
+      path: "title" as const,
+    })),
+    ...conversations
+      .filter(
+        (conversation) =>
+          Date.parse(conversation.updatedAt) >= requestStartedAt &&
+          !titleMatches.some((match) => match.id === conversation.id),
+      )
+      .map((conversation) => ({
+        conversation,
+        path: "recency fallback" as const,
+      })),
+  ];
+
+  for (const { conversation, path } of candidates.slice(0, 5)) {
+    const detail = await fetchConversation(conversation.id);
+
+    if (!hasVerifiedAnswer(detail.messages, query)) {
+      console.warn("[chat-recovery] candidate failed verification", {
+        path,
+        conversationId: conversation.id,
+      });
+      continue;
+    }
+
+    console.info(`[chat-recovery] matched by ${path}`, {
+      conversationId: conversation.id,
+    });
+
+    return {
+      conversationId: conversation.id,
+      messages: toLocalMessages(detail.messages),
+    };
+  }
+
+  console.warn("[chat-recovery] no verified saved answer", {
+    title: expectedTitle,
+    since: new Date(requestStartedAt).toISOString(),
+    candidates: candidates.length,
+  });
+
+  return null;
 }
 
 export default function Chat() {
@@ -107,6 +223,8 @@ export default function Chat() {
     const query = input.trim();
     if (!query || loading) return;
 
+    const requestStartedAt = Date.now();
+
     const userMessage: Message = {
       id: crypto.randomUUID(),
       role: "user",
@@ -145,15 +263,37 @@ export default function Chat() {
         },
       ]);
     } catch (error) {
-      setMessages((current) => [
-        ...current,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content:
-            error instanceof Error ? error.message : "حدث خطأ غير متوقع.",
-        },
-      ]);
+      // 4xx failures never produced a saved answer; 5xx/timeouts might have.
+      const canHaveSavedAnswer =
+        !(error instanceof ChatRequestError) || error.status >= 500;
+
+      const recovered = canHaveSavedAnswer
+        ? await recoverSavedAnswer(query, conversationId, requestStartedAt).catch(
+            (lookupError) => {
+              console.warn("[chat-recovery] lookup failed", lookupError);
+              return null;
+            },
+          )
+        : null;
+
+      if (recovered) {
+        if (!conversationId) {
+          setConversationId(recovered.conversationId);
+          setRefreshKey((key) => key + 1);
+        }
+
+        setMessages(recovered.messages);
+      } else {
+        setMessages((current) => [
+          ...current,
+          {
+            id: crypto.randomUUID(),
+            role: "assistant",
+            content:
+              error instanceof Error ? error.message : "حدث خطأ غير متوقع.",
+          },
+        ]);
+      }
     } finally {
       setLoading(false);
       inputRef.current?.focus();

@@ -88,4 +88,39 @@ describe("citations", () => {
     expect(result).toHaveLength(1);
     expect(result[0]?.citationId).toBe("[1]");
   });
+
+  it("extracts annotated and Arabic-Indic citations as bare ASCII ids", () => {
+    expect(
+      extractCitationIds("وفقًا لـ [1، المادة 241] ثم [٢] و[2, article 5]."),
+    ).toEqual(["[1]", "[2]"]);
+  });
+
+  it("resolves an annotated bracket to the chunk, never to the annotation", () => {
+    const result = buildCitations("المادة [1، المادة 999] تنص على ما يلي.", [
+      createChunk("chunk-1", "241"),
+    ]);
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      citationId: "[1]",
+      chunkId: "chunk-1",
+      articleNumber: "241",
+    });
+    expect(JSON.stringify(result)).not.toContain("999");
+  });
+
+  it("resolves Arabic-Indic digits", () => {
+    const result = buildCitations("الحكم في المادة [١].", [
+      createChunk("chunk-1", "54"),
+    ]);
+
+    expect(result.map((citation) => citation.citationId)).toEqual(["[1]"]);
+    expect(result[0]?.articleNumber).toBe("54");
+  });
+
+  it("skips an out-of-range index", () => {
+    expect(buildCitations("هذه المعلومة [9].", [createChunk("chunk-1", "1")])).toEqual(
+      [],
+    );
+  });
 });

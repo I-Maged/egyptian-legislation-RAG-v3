@@ -211,6 +211,7 @@ describe("RAG end-to-end smoke test", () => {
 
     expect(response.citations[0]).toEqual({
       id: "[1]",
+      rank: 1,
       chunkId: chunk.id,
       lawName: "قانون العمل",
       lawNumber: "148",

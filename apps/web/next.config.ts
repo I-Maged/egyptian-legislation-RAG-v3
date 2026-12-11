@@ -13,6 +13,19 @@ const nextConfig: NextConfig = {
     "@egyptian-law/generation",
     "@egyptian-law/evaluation",
   ],
+
+  // allowedDevOrigins: ["w8scbqgx-3000.eun1.devtunnels.ms"],
+  // experimental: {
+  //   serverActions: {
+  //     allowedOrigins: ["w8scbqgx-3000.eun1.devtunnels.ms"],
+  //   },
+  // },
+
+  experimental: {
+    serverActions: {
+      allowedOrigins: ["localhost:3000", "w8scbqgx-3000.eun1.devtunnels.ms"],
+    },
+  },
 };
 
 export default nextConfig;

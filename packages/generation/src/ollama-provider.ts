@@ -4,6 +4,7 @@ import type {
   GenerationProvider,
   GenerationProviderRequest,
   GenerationProviderResponse,
+  GenerationThink,
 } from "./provider";
 
 export interface OllamaProviderOptions {
@@ -16,6 +17,14 @@ export interface OllamaProviderOptions {
    * points at the web container, not the Ollama host.
    */
   host?: string;
+  /**
+   * Ollama reasoning mode. Defaults to `false` so thinking models (e.g.
+   * `gemma4:e2b`) do not burn their token budget on a long internal trace.
+   * Override with `true`, `"low"`, `"medium"`, or `"high"` when desired.
+   */
+  think?: GenerationThink;
+  /** Fail a generation after this many milliseconds instead of waiting forever. */
+  timeoutMs?: number;
 }
 
 function resolveHost(explicitHost?: string): string | undefined {
@@ -24,10 +33,16 @@ function resolveHost(explicitHost?: string): string | undefined {
   return host?.trim() ? host.trim() : undefined;
 }
 
+const DEFAULT_TIMEOUT_MS = 120_000;
+
 export class OllamaGenerationProvider implements GenerationProvider {
   readonly model: string;
 
   private readonly client: Pick<typeof ollama, "chat">;
+
+  private readonly think: GenerationThink;
+
+  private readonly timeoutMs: number;
 
   constructor(options: OllamaProviderOptions) {
     const model = options.model.trim();
@@ -37,6 +52,14 @@ export class OllamaGenerationProvider implements GenerationProvider {
     }
 
     this.model = model;
+    this.think = options.think ?? false;
+
+    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+    this.timeoutMs =
+      Number.isFinite(timeoutMs) && timeoutMs > 0
+        ? timeoutMs
+        : DEFAULT_TIMEOUT_MS;
 
     const host = resolveHost(options.host);
 
@@ -50,40 +73,65 @@ export class OllamaGenerationProvider implements GenerationProvider {
   ): Promise<GenerationProviderResponse> {
     const startedAt = Date.now();
 
-    const response = await this.client.chat({
-      model: this.model,
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-      messages: [
-        ...(request.system
-          ? [
-              {
-                role: "system" as const,
-                content: request.system,
-              },
-            ]
-          : []),
+    const response = await Promise.race([
+      this.client.chat({
+        model: this.model,
 
-        {
-          role: "user" as const,
-          content: request.prompt,
+        messages: [
+          ...(request.system
+            ? [
+                {
+                  role: "system" as const,
+                  content: request.system,
+                },
+              ]
+            : []),
+
+          {
+            role: "user" as const,
+            content: request.prompt,
+          },
+        ],
+
+        stream: false,
+
+        // Thinking models (e.g. gemma4:e2b) otherwise spend most of their
+        // token budget on an internal trace before producing any content.
+        // Per-request overrides are still honored.
+        think: request.think ?? this.think,
+
+        options: {
+          ...(request.temperature !== undefined
+            ? {
+                temperature: request.temperature,
+              }
+            : {}),
+
+          ...(request.maxTokens !== undefined
+            ? {
+                num_predict: request.maxTokens,
+              }
+            : {}),
         },
-      ],
+      }),
 
-      stream: false,
-
-      options: {
-        ...(request.temperature !== undefined
-          ? {
-              temperature: request.temperature,
-            }
-          : {}),
-
-        ...(request.maxTokens !== undefined
-          ? {
-              num_predict: request.maxTokens,
-            }
-          : {}),
-      },
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `Ollama generation timed out after ${this.timeoutMs}ms.`,
+              ),
+            ),
+          this.timeoutMs,
+        );
+      }),
+    ]).finally(() => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
     });
 
     const answer = response.message?.content?.trim();

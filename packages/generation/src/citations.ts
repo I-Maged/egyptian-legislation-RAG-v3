@@ -1,14 +1,14 @@
+import { CITATION_PATTERN, normalizeCitationDigits } from "@egyptian-law/core/citations";
+
 import type { LawChunk } from "@egyptian-law/core";
 
 import type { GenerationCitation } from "./types";
-
-const CITATION_PATTERN = /\[(\d+)\]/g;
 
 export function extractCitationIds(answer: string): string[] {
   const citationIds = new Set<string>();
 
   for (const match of answer.matchAll(CITATION_PATTERN)) {
-    const citationNumber = Number(match[1]);
+    const citationNumber = Number(normalizeCitationDigits(match[1] ?? ""));
 
     if (Number.isInteger(citationNumber) && citationNumber >= 1) {
       citationIds.add(`[${citationNumber}]`);
@@ -25,7 +25,7 @@ export function buildCitations(
   const referencedIndexes = new Set<number>();
 
   for (const match of answer.matchAll(CITATION_PATTERN)) {
-    const citationNumber = Number(match[1]);
+    const citationNumber = Number(normalizeCitationDigits(match[1] ?? ""));
 
     if (
       Number.isInteger(citationNumber) &&

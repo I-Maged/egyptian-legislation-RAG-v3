@@ -198,4 +198,86 @@ describe("POST /api/chat", () => {
 
     expect(response.status).toBe(500);
   });
+
+  it("stores the answer's [n] index as the citation rank", async () => {
+    mockedGetRagService.mockReturnValue({
+      answer: vi.fn().mockResolvedValue({
+        answer: "الحكم في [2].",
+        citations: [
+          {
+            id: "[2]",
+            rank: 2,
+            chunkId: "chunk-2",
+            lawName: "قانون العمل",
+            lawNumber: "148",
+            year: "2019",
+            articleNumber: "35",
+            articleTitle: null,
+            text: "النص.",
+            sourceFile: "labour.pdf",
+            pageStart: 1,
+            pageEnd: 1,
+          },
+        ],
+        retrieved: [
+          { chunk: { id: "chunk-1" }, retrievalScore: 0.1 },
+          { chunk: { id: "chunk-2" }, retrievalScore: 0.2 },
+        ],
+        context: { documents: [], text: "" },
+        retrieval: { durationMs: 1 },
+        generation: { model: "test-model", durationMs: 1 },
+      }),
+    } as never);
+
+    mockedCreateConversation.mockResolvedValue(conversation);
+
+    await POST(makeRequest({ query: "سؤال" }));
+
+    const ragRun = mockedAppendMessage.mock.calls[1]![0].ragRun;
+
+    expect(ragRun?.citations).toEqual([
+      { chunkId: "chunk-2", rank: 2, score: 0.2 },
+    ]);
+  });
+
+  it("keeps the rank of a duplicated chunk tied to the cited index", async () => {
+    mockedGetRagService.mockReturnValue({
+      answer: vi.fn().mockResolvedValue({
+        answer: "الحكم في [2].",
+        citations: [
+          {
+            id: "[2]",
+            rank: 2,
+            chunkId: "chunk-duplicate",
+            lawName: "قانون العمل",
+            lawNumber: "148",
+            year: "2019",
+            articleNumber: "35",
+            articleTitle: null,
+            text: "النص.",
+            sourceFile: "labour.pdf",
+            pageStart: 1,
+            pageEnd: 1,
+          },
+        ],
+        retrieved: [
+          { chunk: { id: "chunk-duplicate" }, retrievalScore: 0.1 },
+          { chunk: { id: "chunk-duplicate" }, retrievalScore: 0.2 },
+        ],
+        context: { documents: [], text: "" },
+        retrieval: { durationMs: 1 },
+        generation: { model: "test-model", durationMs: 1 },
+      }),
+    } as never);
+
+    mockedCreateConversation.mockResolvedValue(conversation);
+
+    await POST(makeRequest({ query: "سؤال" }));
+
+    const ragRun = mockedAppendMessage.mock.calls[1]![0].ragRun;
+
+    expect(ragRun?.citations).toEqual([
+      { chunkId: "chunk-duplicate", rank: 2, score: 0.2 },
+    ]);
+  });
 });

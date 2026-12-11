@@ -11,6 +11,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./citations": {
+      "types": "./src/citations.ts",
+      "default": "./src/citations.ts"
     }
   },
   "scripts": {

@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  ChatRequestError,
   fetchConversation,
   fetchConversations,
   sendChatMessage,
@@ -23,12 +24,17 @@ import { UserProvider } from "./user-provider";
 
 const Navbar = NavbarDefault;
 
-vi.mock("@/lib/api", () => ({
-  sendChatMessage: vi.fn(),
-  fetchConversation: vi.fn(),
-  fetchConversations: vi.fn(),
-  deleteConversation: vi.fn(),
-}));
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+
+  return {
+    ...actual,
+    sendChatMessage: vi.fn(),
+    fetchConversation: vi.fn(),
+    fetchConversations: vi.fn(),
+    deleteConversation: vi.fn(),
+  };
+});
 
 const mockedSendChatMessage = vi.mocked(sendChatMessage);
 const mockedFetchConversation = vi.mocked(fetchConversation);
@@ -213,6 +219,52 @@ describe("Chat citation modal", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("badges an annotated citation and never uses the annotation as metadata", async () => {
+    const user = userEvent.setup();
+
+    mockResponse({
+      answer: "المادة [1، المادة 999] تنص على ما يلي.",
+      citations: [{ ...citation, articleNumber: "241", articleTitle: "التعريف" }],
+    });
+
+    render(<Chat />);
+    await askQuestion("سؤال عن المادة 241");
+
+    const badge = await screen.findByRole("button", { name: "[1]" });
+
+    expect(screen.getByText(/المادة 999/)).toBeInTheDocument();
+    expect(document.querySelector(".sources")).toHaveTextContent("المادة 241");
+    expect(document.querySelector(".sources")).not.toHaveTextContent("999");
+
+    await user.click(badge);
+
+    const dialog = screen.getByRole("dialog");
+
+    expect(dialog).toHaveTextContent("المادة 241");
+    expect(dialog).not.toHaveTextContent("999");
+  });
+
+  it("badges Arabic-Indic citation digits as [1]", async () => {
+    mockResponse({ answer: "الحكم في المادة [١]." });
+
+    render(<Chat />);
+    await askQuestion("سؤال");
+
+    expect(await screen.findByRole("button", { name: "[1]" })).toBeInTheDocument();
+  });
+
+  it("leaves an out-of-range [9] as plain text", async () => {
+    mockResponse({ answer: "الحكم في [9] غير متاح.", citations: [] });
+
+    render(<Chat />);
+    await askQuestion("سؤال");
+
+    await screen.findByText(/الحكم في \[9\] غير متاح/);
+
+    expect(screen.queryByRole("button", { name: "[9]" })).not
+      .toBeInTheDocument();
+  });
 });
 
 describe("Chat conversation history", () => {
@@ -345,6 +397,94 @@ describe("Chat conversation history", () => {
     await waitFor(() => {
       expect(mockedFetchConversations).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("re-renders citations after loading a stored conversation", async () => {
+    const user = userEvent.setup();
+
+    mockedFetchConversations.mockResolvedValue(sidebarConversations);
+    mockedFetchConversation.mockResolvedValue({
+      id: "conv-9",
+      title: "سؤال سابق",
+      messages: [
+        {
+          id: "msg-1",
+          role: "USER" as const,
+          content: "ما هي المدة؟",
+          createdAt: "2026-08-01T10:00:00.000Z",
+        },
+        {
+          id: "msg-2",
+          role: "ASSISTANT" as const,
+          content: "المادة [1، المادة 999] تحدد المدة.",
+          createdAt: "2026-08-01T10:00:05.000Z",
+          citations: [{ ...citation, articleNumber: "241" }],
+        },
+      ],
+    });
+
+    renderWithHistory();
+    await user.click(await screen.findByText("سؤال سابق"));
+
+    const badge = await screen.findByRole("button", { name: "[1]" });
+
+    expect(document.querySelector(".sources")).toHaveTextContent("المادة 241");
+    expect(screen.getByText(/المادة 999/)).toBeInTheDocument();
+
+    await user.click(badge);
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("المادة 241");
+  });
+
+  it("recovers a saved answer after an empty 504 via the recency fallback", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const query = "سؤال بعد تعطل الاتصال";
+    // The fallback window starts at request time, which is a few ms later.
+    const now = new Date(Date.now() + 10_000).toISOString();
+
+    mockedFetchConversations.mockResolvedValue([
+      {
+        id: "conv-recovered",
+        title: "عنوان مختلف تمامًا",
+        messageCount: 2,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    mockedFetchConversation.mockResolvedValue({
+      id: "conv-recovered",
+      title: "عنوان مختلف تمامًا",
+      messages: [
+        {
+          id: "msg-1",
+          role: "USER" as const,
+          content: query,
+          createdAt: now,
+        },
+        {
+          id: "msg-2",
+          role: "ASSISTANT" as const,
+          content: "إجابة محفوظة [1].",
+          createdAt: now,
+          citations: [citation],
+        },
+      ],
+    });
+    mockedSendChatMessage.mockRejectedValue(
+      new ChatRequestError(504, "Failed to get an answer."),
+    );
+
+    renderWithHistory();
+    await askQuestion(query);
+
+    expect(await screen.findByText(/إجابة محفوظة/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "[1]" })).toBeInTheDocument();
+    expect(info).toHaveBeenCalledWith(
+      "[chat-recovery] matched by recency fallback",
+      { conversationId: "conv-recovered" },
+    );
+
+    info.mockRestore();
   });
 });
 

@@ -53,6 +53,8 @@ services:
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
       GENERATION_MODEL: ${GENERATION_MODEL:-gemma4}
+      GENERATION_THINK: ${GENERATION_THINK:-false}
+      GENERATION_TIMEOUT_MS: ${GENERATION_TIMEOUT_MS:-120000}
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
