@@ -291,6 +291,19 @@ describe("Chat citation modal", () => {
     expect(screen.queryByRole("button", { name: "[9]" })).not
       .toBeInTheDocument();
   });
+
+  it("skips recovery entirely for a 4xx failure", async () => {
+    mockedSendChatMessage.mockRejectedValue(
+      new ChatRequestError(400, "طلب غير صالح"),
+    );
+
+    render(<Chat />);
+    await askQuestion("سؤال");
+
+    expect(await screen.findByText("طلب غير صالح")).toBeInTheDocument();
+    expect(mockedFetchConversations).not.toHaveBeenCalled();
+    expect(mockedFetchConversation).not.toHaveBeenCalled();
+  });
 });
 
 describe("Chat conversation history", () => {
@@ -616,6 +629,84 @@ describe("Chat conversation history", () => {
     renderWithHistory();
     await user.click(await screen.findByText("سؤال سابق"));
     await askQuestion(query);
+
+    expect(await screen.findByText("Failed to get an answer.")).toBeInTheDocument();
+    expect(info).not.toHaveBeenCalledWith(
+      "[chat-recovery] matched by active conversation",
+      expect.anything(),
+    );
+
+    info.mockRestore();
+  });
+
+  it("recovers a fresh answer in the active conversation", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const user = userEvent.setup();
+    const query = "سؤال في محادثة قائمة";
+    const now = new Date(Date.now() + 10_000).toISOString();
+
+    mockedFetchConversations.mockResolvedValue(sidebarConversations);
+    mockedFetchConversation.mockResolvedValue({
+      id: "conv-9",
+      title: "سؤال سابق",
+      messages: [
+        { id: "m1", role: "USER" as const, content: query, createdAt: now },
+        {
+          id: "m2",
+          role: "ASSISTANT" as const,
+          content: "إجابة جديدة محفوظة.",
+          createdAt: now,
+        },
+      ],
+    });
+    mockedSendChatMessage.mockRejectedValue(
+      new ChatRequestError(504, "Failed to get an answer."),
+    );
+
+    renderWithHistory();
+    await user.click(await screen.findByText("سؤال سابق"));
+    await askQuestion(query);
+
+    expect(await screen.findByText(/إجابة جديدة محفوظة/)).toBeInTheDocument();
+    expect(info).toHaveBeenCalledWith(
+      "[chat-recovery] matched by active conversation",
+      { conversationId: "conv-9" },
+    );
+
+    info.mockRestore();
+  });
+
+  it("refuses a conversation whose last question differs", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const user = userEvent.setup();
+    const now = new Date(Date.now() + 10_000).toISOString();
+
+    mockedFetchConversations.mockResolvedValue(sidebarConversations);
+    mockedFetchConversation.mockResolvedValue({
+      id: "conv-9",
+      title: "سؤال سابق",
+      messages: [
+        {
+          id: "m1",
+          role: "USER" as const,
+          content: "سؤال مختلف تمامًا",
+          createdAt: now,
+        },
+        {
+          id: "m2",
+          role: "ASSISTANT" as const,
+          content: "إجابة غير ذات صلة.",
+          createdAt: now,
+        },
+      ],
+    });
+    mockedSendChatMessage.mockRejectedValue(
+      new ChatRequestError(504, "Failed to get an answer."),
+    );
+
+    renderWithHistory();
+    await user.click(await screen.findByText("سؤال سابق"));
+    await askQuestion("سؤال جديد تمامًا");
 
     expect(await screen.findByText("Failed to get an answer.")).toBeInTheDocument();
     expect(info).not.toHaveBeenCalledWith(
