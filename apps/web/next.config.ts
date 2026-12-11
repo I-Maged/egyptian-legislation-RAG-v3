@@ -1,5 +1,9 @@
 import type { NextConfig } from "next";
 
+import { getAllowedOrigins } from "./lib/utils/allowed-origins";
+
+const allowedOrigins = getAllowedOrigins();
+
 const nextConfig: NextConfig = {
   // Required for the small production Docker image: `next build` emits
   // `apps/web/.next/standalone/server.js` with only the files needed at
@@ -14,16 +18,11 @@ const nextConfig: NextConfig = {
     "@egyptian-law/evaluation",
   ],
 
-  // allowedDevOrigins: ["w8scbqgx-3000.eun1.devtunnels.ms"],
-  // experimental: {
-  //   serverActions: {
-  //     allowedOrigins: ["w8scbqgx-3000.eun1.devtunnels.ms"],
-  //   },
-  // },
+  allowedDevOrigins: allowedOrigins,
 
   experimental: {
     serverActions: {
-      allowedOrigins: ["localhost:3000", "w8scbqgx-3000.eun1.devtunnels.ms"],
+      allowedOrigins,
     },
   },
 };
