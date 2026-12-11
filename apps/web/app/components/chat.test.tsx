@@ -487,6 +487,44 @@ describe("Chat conversation history", () => {
     info.mockRestore();
   });
 
+  it("recovers when the database clock is ahead of the client", async () => {
+    const query = "سؤال مع انحراف الساعة";
+    const ahead = new Date(Date.now() + 45_000).toISOString();
+
+    mockedFetchConversations.mockResolvedValue([
+      {
+        id: "conv-ahead",
+        title: "عنوان مختلف",
+        messageCount: 2,
+        createdAt: ahead,
+        updatedAt: ahead,
+      },
+    ]);
+    mockedFetchConversation.mockResolvedValue({
+      id: "conv-ahead",
+      title: "عنوان مختلف",
+      messages: [
+        { id: "m1", role: "USER" as const, content: query, createdAt: ahead },
+        {
+          id: "m2",
+          role: "ASSISTANT" as const,
+          content: "إجابة محفوظة رغم انحراف الساعة.",
+          createdAt: ahead,
+        },
+      ],
+    });
+    mockedSendChatMessage.mockRejectedValue(
+      new ChatRequestError(504, "Failed to get an answer."),
+    );
+
+    renderWithHistory();
+    await askQuestion(query);
+
+    expect(
+      await screen.findByText(/إجابة محفوظة رغم انحراف الساعة/),
+    ).toBeInTheDocument();
+  });
+
   it("refuses a stale title match instead of swallowing the new turn", async () => {
     const old = "2026-01-01T10:00:00.000Z";
     const query = "سؤال قديم العنوان";

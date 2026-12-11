@@ -49,6 +49,8 @@ interface RecoveredAnswer {
 }
 
 const RECOVERY_CANDIDATE_LIMIT = 5;
+// Stored timestamps come from the server; allow modest client/server skew.
+const RECOVERY_CLOCK_TOLERANCE_MS = 60_000;
 
 function hasVerifiedAnswer(
   messages: ConversationMessage[],
@@ -82,10 +84,12 @@ async function recoverSavedAnswer(
   conversationId: string | null,
   requestStartedAt: number,
 ): Promise<RecoveredAnswer | null> {
+  const boundary = requestStartedAt - RECOVERY_CLOCK_TOLERANCE_MS;
+
   if (conversationId) {
     const detail = await fetchConversation(conversationId);
 
-    if (hasVerifiedAnswer(detail.messages, query, requestStartedAt)) {
+    if (hasVerifiedAnswer(detail.messages, query, boundary)) {
       console.info("[chat-recovery] matched by active conversation", {
         conversationId,
       });
@@ -106,7 +110,7 @@ async function recoverSavedAnswer(
   // Every candidate must be recent — a stale title match is not evidence of
   // a saved answer for this turn.
   const recent = conversations.filter(
-    (conversation) => Date.parse(conversation.updatedAt) >= requestStartedAt,
+    (conversation) => Date.parse(conversation.updatedAt) >= boundary,
   );
   const titleMatches = recent.filter(
     (conversation) => conversation.title === expectedTitle,
@@ -134,7 +138,7 @@ async function recoverSavedAnswer(
   for (const { conversation, path } of candidates) {
     const detail = await fetchConversation(conversation.id);
 
-    if (!hasVerifiedAnswer(detail.messages, query, requestStartedAt)) {
+    if (!hasVerifiedAnswer(detail.messages, query, boundary)) {
       console.warn("[chat-recovery] candidate failed verification", {
         path,
         conversationId: conversation.id,
@@ -154,7 +158,7 @@ async function recoverSavedAnswer(
 
   console.warn("[chat-recovery] no verified saved answer", {
     title: expectedTitle,
-    boundary: new Date(requestStartedAt).toISOString(),
+    boundary: new Date(boundary).toISOString(),
     candidateCount: candidates.length,
   });
 
