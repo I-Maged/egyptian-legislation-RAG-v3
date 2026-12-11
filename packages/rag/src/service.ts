@@ -3,6 +3,7 @@ import { extractCitationIds, sanitizeGeneratedAnswer } from "@egyptian-law/gener
 
 import type {
   RagCitation,
+  RagContextDocument,
   RagRequest,
   RagResponse,
   RagRetrievalResult,
@@ -144,9 +145,10 @@ ${context}
 `.trim();
 }
 
-function buildCitations(
+export function buildCitations(
   answer: string,
   retrieved: RagRetrievalResult[],
+  contextDocuments: RagContextDocument[],
 ): RagCitation[] {
   const citationIds = extractCitationIds(answer);
 
@@ -163,6 +165,16 @@ function buildCitations(
 
     if (!result) {
       return [];
+    }
+
+    // Fail loudly if prompt numbering ever drifts from citation ranks: a badge
+    // pointing at the wrong article is worse than no badge.
+    const expectedCitationId = contextDocuments[index]?.citationId;
+
+    if (citationId !== expectedCitationId) {
+      throw new Error(
+        `Citation ${citationId} disagrees with context id ${expectedCitationId ?? "none"} at rank ${rank}.`,
+      );
     }
 
     const { chunk } = result;
@@ -286,7 +298,7 @@ export class RagService {
     return {
       answer,
 
-      citations: buildCitations(answer, retrieved),
+      citations: buildCitations(answer, retrieved, context.documents),
 
       retrieved,
 

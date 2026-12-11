@@ -9,6 +9,7 @@ import type {
 import type { LawChunk } from "@egyptian-law/core";
 
 import {
+  buildCitations,
   createRagService,
   serializeRagContextDocument,
   type RagRetriever,
@@ -311,6 +312,22 @@ describe("createRagService", () => {
       { id: "[2]", rank: 2, chunkId: "chunk-2", articleNumber: "54" },
     ]);
     expect(JSON.stringify(response.citations)).not.toContain("999");
+  });
+
+  it("throws when a citation rank disagrees with the context numbering", async () => {
+    const service = createRagService(
+      createRetriever([createRetrievalResult()]),
+      createGenerationProvider(),
+    );
+
+    const response = await service.answer({ query: "ما هي المادة الأولى؟" });
+    const documents = response.context.documents.map((document, index) =>
+      index === 0 ? { ...document, citationId: "[9]" } : document,
+    );
+
+    expect(() => buildCitations("[1]", response.retrieved, documents)).toThrow(
+      /disagrees with context id \[9\]/,
+    );
   });
 
   it("stores the prompt index as the citation rank", async () => {
