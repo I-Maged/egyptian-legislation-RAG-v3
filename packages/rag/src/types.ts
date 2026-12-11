@@ -58,6 +58,9 @@ export interface RagContext {
 export interface RagCitation {
   id: string;
 
+  /** 1-based index in `retrieved` — the same number shown in the prompt context. */
+  rank: number;
+
   chunkId: string;
 
   lawName: string;

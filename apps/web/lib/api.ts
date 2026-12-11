@@ -35,6 +35,24 @@ export interface ChatResponse {
 
 export type FeedbackTypeValue = "POSITIVE" | "NEGATIVE";
 
+/** A failed chat request, including empty-body responses from a proxy. */
+export class ChatRequestError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ChatRequestError";
+    this.status = status;
+  }
+}
+
+/** Shared with the chat route so recovery can match the stored title. */
+export function deriveChatTitle(query: string): string {
+  const maxLength = 60;
+
+  return query.length > maxLength ? `${query.slice(0, maxLength)}…` : query;
+}
+
 export async function sendFeedback(
   messageId: string,
   type: FeedbackTypeValue,
@@ -91,12 +109,19 @@ export async function sendChatMessage(
     }),
   });
 
-  const data = (await response.json()) as ChatResponse | { error?: string };
+  // A proxy can answer 504 with an empty body; don't leak a JSON parse error.
+  const data = (await response.json().catch(() => null)) as
+    | ChatResponse
+    | { error?: string }
+    | null;
 
-  if (!response.ok) {
-    throw new Error(
-      "error" in data && data.error ? data.error : "Failed to get an answer.",
-    );
+  if (!response.ok || !data) {
+    const message =
+      data && "error" in data && data.error
+        ? data.error
+        : "Failed to get an answer.";
+
+    throw new ChatRequestError(response.status, message);
   }
 
   return data as ChatResponse;
@@ -124,6 +149,8 @@ export interface ConversationMessage {
   createdAt: string;
 
   myFeedback?: FeedbackTypeValue | null;
+
+  citations?: ChatCitation[];
 }
 
 export interface ConversationDetail {

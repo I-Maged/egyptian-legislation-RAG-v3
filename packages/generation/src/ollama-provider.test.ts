@@ -46,6 +46,7 @@ describe("OllamaGenerationProvider", () => {
         },
       ],
       stream: false,
+      think: false,
       options: {},
     });
   });
@@ -76,6 +77,56 @@ describe("OllamaGenerationProvider", () => {
         },
       }),
     );
+  });
+
+  it("uses the configured thinking mode so thinking models stay responsive", async () => {
+    mockedChat.mockResolvedValue({
+      message: { content: "الإجابة" },
+    });
+
+    const provider = new OllamaGenerationProvider({
+      model: "gemma4:e2b",
+      think: "low",
+    });
+
+    await provider.generate({ system: "system", prompt: "prompt" });
+
+    expect(mockedChat).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "gemma4:e2b", think: "low" }),
+    );
+  });
+
+  it("lets a single request override the thinking mode", async () => {
+    mockedChat.mockResolvedValue({
+      message: { content: "الإجابة" },
+    });
+
+    const provider = new OllamaGenerationProvider({
+      model: "gemma4:e2b",
+    });
+
+    await provider.generate({
+      system: "system",
+      prompt: "prompt",
+      think: "high",
+    });
+
+    expect(mockedChat).toHaveBeenCalledWith(
+      expect.objectContaining({ think: "high" }),
+    );
+  });
+
+  it("fails with a clear error when generation exceeds the timeout", async () => {
+    mockedChat.mockImplementation(() => new Promise(() => {}));
+
+    const provider = new OllamaGenerationProvider({
+      model: "gemma4:e2b",
+      timeoutMs: 10,
+    });
+
+    await expect(
+      provider.generate({ system: "system", prompt: "prompt" }),
+    ).rejects.toThrow("Ollama generation timed out after 10ms.");
   });
 
   it("rejects an empty Ollama response", async () => {

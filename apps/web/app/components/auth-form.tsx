@@ -25,6 +25,13 @@ export default function AuthForm() {
     );
 
     for (const field of fields) {
+      // React injects hidden `$ACTION_*` inputs for form actions (e.g.
+      // `$ACTION_REF_1` with an empty value). They are not user fields and
+      // must never block the real submission.
+      if (!field.name || field.type === "hidden" || field.hidden) {
+        continue;
+      }
+
       if (!field.value.trim()) {
         event.preventDefault();
         return;

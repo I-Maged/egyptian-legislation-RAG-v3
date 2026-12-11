@@ -59,6 +59,8 @@ services:
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
       # Local default (no ollama.com signin); override with gemma4:cloud etc.
       GENERATION_MODEL: ${GENERATION_MODEL:-gemma4}
+      GENERATION_THINK: ${GENERATION_THINK:-false}
+      GENERATION_TIMEOUT_MS: ${GENERATION_TIMEOUT_MS:-120000}
     extra_hosts:
       - "host.docker.internal:host-gateway"
 

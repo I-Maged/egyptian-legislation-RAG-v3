@@ -268,4 +268,76 @@ describe("createRagService", () => {
     //   response.citations.map((citation) => citation.articleNumber),
     // ).toEqual(["1", "2", "3"]);
   });
+
+  it("hardens both prompts against annotated and Arabic-Indic brackets", async () => {
+    const generationProvider = createGenerationProvider();
+    const service = createRagService(
+      createRetriever([createRetrievalResult()]),
+      generationProvider,
+    );
+
+    await service.answer({ query: "ما هي المادة الأولى؟" });
+
+    const request = vi.mocked(generationProvider.generate).mock.calls[0]?.[0];
+
+    for (const counterExample of ["[1، المادة 241]", "[١]"]) {
+      expect(request?.system).toContain(counterExample);
+      expect(request?.prompt).toContain(counterExample);
+    }
+  });
+
+  it("resolves annotated and Arabic-Indic citations to the retrieved chunks", async () => {
+    const results = [
+      createRetrievalResult({
+        chunk: createChunk({ id: "chunk-1", article_number: "241" }),
+      }),
+      createRetrievalResult({
+        chunk: createChunk({ id: "chunk-2", article_number: "54" }),
+      }),
+    ];
+
+    const service = createRagService(
+      createRetriever(results),
+      createGenerationProvider({
+        answer: "المادة [1، المادة 999] ثم الحكم في [٢].",
+        metadata: { model: "gemma4", durationMs: 10 },
+      }),
+    );
+
+    const response = await service.answer({ query: "ما الحكم؟" });
+
+    expect(response.citations).toMatchObject([
+      { id: "[1]", rank: 1, chunkId: "chunk-1", articleNumber: "241" },
+      { id: "[2]", rank: 2, chunkId: "chunk-2", articleNumber: "54" },
+    ]);
+    expect(JSON.stringify(response.citations)).not.toContain("999");
+  });
+
+  it("stores the prompt index as the citation rank", async () => {
+    const results = [
+      createRetrievalResult({
+        chunk: createChunk({ id: "chunk-1", article_number: "1" }),
+      }),
+      createRetrievalResult({
+        chunk: createChunk({ id: "chunk-2", article_number: "2" }),
+      }),
+      createRetrievalResult({
+        chunk: createChunk({ id: "chunk-3", article_number: "3" }),
+      }),
+    ];
+
+    const service = createRagService(
+      createRetriever(results),
+      createGenerationProvider({
+        answer: "يُشار إلى الحكم في [2] فقط.",
+        metadata: { model: "gemma4", durationMs: 10 },
+      }),
+    );
+
+    const response = await service.answer({ query: "ما الحكم؟" });
+
+    expect(response.citations).toMatchObject([
+      { id: "[2]", rank: 2, chunkId: "chunk-2", articleNumber: "2" },
+    ]);
+  });
 });

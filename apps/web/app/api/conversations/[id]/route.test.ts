@@ -40,6 +40,7 @@ const conversation = {
       role: "USER" as const,
       content: "سؤال",
       createdAt: new Date(),
+      ragRun: null,
     },
   ],
 };
@@ -88,6 +89,134 @@ describe("GET /api/conversations/[id]", () => {
 
     expect(data.conversation.id).toBe("conv-1");
     expect((data.conversation.messages as unknown[]).length).toBe(1);
+  });
+
+  it("returns stored citations with ids from the 1-based retrieval rank", async () => {
+    mockedGetConversationForUser.mockResolvedValue({
+      ...conversation,
+      messages: [
+        ...conversation.messages,
+        {
+          id: "msg-2",
+          conversationId: "conv-1",
+          role: "ASSISTANT" as const,
+          content: "المادة [1، المادة 999].",
+          createdAt: new Date(),
+          ragRun: {
+            id: "run-1",
+            messageId: "msg-2",
+            model: "gemma4",
+            retrievalTimeMs: null,
+            generationTimeMs: null,
+            totalTimeMs: null,
+            createdAt: new Date(),
+            citations: [
+              {
+                id: "cit-1",
+                ragRunId: "run-1",
+                chunkId: "chunk-1",
+                rank: 1,
+                score: 0.9,
+                chunk: {
+                  id: "chunk-1",
+                  documentId: "doc-1",
+                  articleNumber: "241",
+                  articleTitle: "التعريف",
+                  text: "النص القانوني.",
+                  textForEmbedding: "النص القانوني.",
+                  sourcePageStart: 10,
+                  sourcePageEnd: 11,
+                  sourceOrder: null,
+                  hierarchy: null,
+                  parserVersion: null,
+                  normalizationVersion: null,
+                  ocrConfidence: null,
+                  createdAt: new Date(),
+                  updatedAt: new Date(),
+                  document: {
+                    id: "doc-1",
+                    lawName: "قانون العمل",
+                    lawNumber: "148",
+                    year: "2019",
+                    jurisdiction: "EG",
+                    language: "ar",
+                    sourceFile: "labour.pdf",
+                    parserVersion: null,
+                    normalizationVersion: null,
+                    createdAt: new Date(),
+                    updatedAt: new Date(),
+                  },
+                },
+              },
+              {
+                id: "cit-2",
+                ragRunId: "run-1",
+                chunkId: "chunk-2",
+                rank: null,
+                score: null,
+                chunk: {
+                  id: "chunk-2",
+                  documentId: "doc-1",
+                  articleNumber: "2",
+                  articleTitle: null,
+                  text: "نص آخر.",
+                  textForEmbedding: "نص آخر.",
+                  sourcePageStart: null,
+                  sourcePageEnd: null,
+                  sourceOrder: null,
+                  hierarchy: null,
+                  parserVersion: null,
+                  normalizationVersion: null,
+                  ocrConfidence: null,
+                  createdAt: new Date(),
+                  updatedAt: new Date(),
+                  document: {
+                    id: "doc-1",
+                    lawName: "قانون العمل",
+                    lawNumber: "148",
+                    year: "2019",
+                    jurisdiction: "EG",
+                    language: "ar",
+                    sourceFile: "labour.pdf",
+                    parserVersion: null,
+                    normalizationVersion: null,
+                    createdAt: new Date(),
+                    updatedAt: new Date(),
+                  },
+                },
+              },
+            ],
+          },
+        },
+      ],
+    } as never);
+
+    const response = await GET(
+      new Request("http://localhost/x"),
+      context("conv-1"),
+    );
+
+    const data = (await response.json()) as {
+      conversation: {
+        messages: Array<{ citations?: Array<Record<string, unknown>> }>;
+      };
+    };
+
+    expect(data.conversation.messages[1]?.citations).toEqual([
+      {
+        id: "[1]",
+        chunkId: "chunk-1",
+        lawName: "قانون العمل",
+        lawNumber: "148",
+        year: "2019",
+        articleNumber: "241",
+        articleTitle: "التعريف",
+        text: "النص القانوني.",
+        sourceFile: "labour.pdf",
+        pageStart: 10,
+        pageEnd: 11,
+      },
+    ]);
   });
 });
 

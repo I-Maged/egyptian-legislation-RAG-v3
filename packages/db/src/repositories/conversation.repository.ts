@@ -54,6 +54,15 @@ export async function getConversationForUser(id: string, userId: string) {
     include: {
       messages: {
         orderBy: { createdAt: "asc" },
+        include: {
+          ragRun: {
+            include: {
+              citations: {
+                include: { chunk: { include: { document: true } } },
+              },
+            },
+          },
+        },
       },
     },
   });

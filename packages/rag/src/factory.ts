@@ -6,7 +6,10 @@ import {
   BaselineReranker,
 } from "@egyptian-law/ingestion";
 
-import { OllamaGenerationProvider } from "@egyptian-law/generation";
+import {
+  OllamaGenerationProvider,
+  type GenerationThink,
+} from "@egyptian-law/generation";
 
 import { RagService, type RagServiceOptions } from "./service";
 
@@ -18,6 +21,10 @@ export interface RagServiceFactoryOptions extends RagServiceOptions {
   embeddingBaseUrl?: string;
 
   generationModel?: string;
+  /** Ollama reasoning mode (`false` by default; `true`/`low`/`medium`/`high`). */
+  generationThink?: GenerationThink | string;
+  /** Generation request timeout in milliseconds. */
+  generationTimeoutMs?: number;
   /** Ollama server base URL shared by embeddings + generation. */
   ollamaHost?: string;
   /** Generation-specific host override (defaults to `ollamaHost`). */
@@ -34,6 +41,31 @@ function envOr(value: string | undefined, name: string): string | undefined {
   const envValue = process.env[name];
 
   return envValue?.trim() ? envValue.trim() : undefined;
+}
+
+function envThink(
+  value: GenerationThink | string | undefined,
+  name: string,
+): GenerationThink | undefined {
+  if (value !== undefined && typeof value !== "string") {
+    return value;
+  }
+
+  const raw = (value ?? process.env[name])?.trim().toLowerCase();
+
+  if (!raw) {
+    return undefined;
+  }
+
+  if (raw === "true" || raw === "false") {
+    return raw === "true";
+  }
+
+  if (raw === "low" || raw === "medium" || raw === "high") {
+    return raw;
+  }
+
+  return undefined;
 }
 
 function envInt(
@@ -92,12 +124,34 @@ export function getRagService(
     new BaselineReranker(),
   );
 
+  const generationThink = envThink(
+    options.generationThink,
+    "GENERATION_THINK",
+  );
+
+  const generationTimeoutMs = envInt(
+    options.generationTimeoutMs,
+    "GENERATION_TIMEOUT_MS",
+  );
+
   const generator = new OllamaGenerationProvider({
     // Local default so a fresh clone works with `ollama pull gemma4` and no
     // ollama.com signin. Cloud models (e.g. `gemma4:cloud`) remain available
     // via GENERATION_MODEL override (requires `ollama signin` + internet).
     model:
       envOr(options.generationModel, "GENERATION_MODEL") ?? "gemma4",
+
+    ...(generationThink !== undefined
+      ? {
+          think: generationThink,
+        }
+      : {}),
+
+    ...(generationTimeoutMs !== undefined
+      ? {
+          timeoutMs: generationTimeoutMs,
+        }
+      : {}),
 
     ...(generationHost !== undefined
       ? {
