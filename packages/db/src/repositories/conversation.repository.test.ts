@@ -7,6 +7,7 @@ import {
   deleteConversation,
   getConversation,
   getConversationForUser,
+  getConversationOwnership,
   listConversations,
   updateConversationTitle,
 } from "./conversation.repository";
@@ -311,6 +312,27 @@ describe("conversation repository", () => {
 
     const missing = await getConversationForUser("does-not-exist", testUserId);
     expect(missing).toBeNull();
+  });
+
+  it("getConversationOwnership checks ownership without loading messages", async () => {
+    const conversation = await createConversation({
+      userId: testUserId,
+      title: "ملكية",
+    });
+
+    await appendMessage({
+      conversationId: conversation.id,
+      role: "USER",
+      content: "رسالة لا يجب تحميلها",
+    });
+
+    const owned = await getConversationOwnership(conversation.id, testUserId);
+
+    expect(owned).toEqual({ id: conversation.id, userId: testUserId });
+
+    const foreign = await getConversationOwnership(conversation.id, otherUserId);
+
+    expect(foreign).toBeNull();
   });
 
   it("updates the conversation title", async () => {

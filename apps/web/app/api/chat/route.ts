@@ -7,7 +7,7 @@ import { getRagService } from "@egyptian-law/rag";
 import {
   appendMessage,
   createConversation,
-  getConversationForUser,
+  getConversationOwnership,
 } from "@egyptian-law/db";
 
 import { deriveChatTitle } from "@/lib/api";
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     let conversationId: string;
 
     if (requestedConversationId) {
-      const existing = await getConversationForUser(
+      const existing = await getConversationOwnership(
         requestedConversationId,
         user.id,
       );

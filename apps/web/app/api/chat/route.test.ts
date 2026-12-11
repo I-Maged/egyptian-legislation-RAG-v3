@@ -10,6 +10,7 @@ vi.mock("@/lib/auth/session", () => ({
 vi.mock("@egyptian-law/db", () => ({
   createConversation: vi.fn(),
   getConversationForUser: vi.fn(),
+  getConversationOwnership: vi.fn(),
   appendMessage: vi.fn(),
 }));
 
@@ -22,12 +23,14 @@ import {
   appendMessage,
   createConversation,
   getConversationForUser,
+  getConversationOwnership,
 } from "@egyptian-law/db";
 import { getRagService } from "@egyptian-law/rag";
 
 const mockedGetCurrentUser = vi.mocked(getCurrentUser);
 const mockedCreateConversation = vi.mocked(createConversation);
 const mockedGetConversationForUser = vi.mocked(getConversationForUser);
+const mockedGetConversationOwnership = vi.mocked(getConversationOwnership);
 const mockedAppendMessage = vi.mocked(appendMessage);
 const mockedGetRagService = vi.mocked(getRagService);
 
@@ -160,23 +163,27 @@ describe("POST /api/chat", () => {
 
   it("appends to an existing owned conversation without creating one", async () => {
     mockAnswer();
-    mockedGetConversationForUser.mockResolvedValue(conversation);
+    mockedGetConversationOwnership.mockResolvedValue({
+      id: "conv-1",
+      userId: "user-1",
+    });
 
     const response = await POST(
       makeRequest({ query: "سؤال متابعة", conversationId: "conv-1" }),
     );
 
     expect(response.status).toBe(200);
-    expect(mockedGetConversationForUser).toHaveBeenCalledWith(
+    expect(mockedGetConversationOwnership).toHaveBeenCalledWith(
       "conv-1",
       "user-1",
     );
+    expect(mockedGetConversationForUser).not.toHaveBeenCalled();
     expect(mockedCreateConversation).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the conversation belongs to another user", async () => {
     mockAnswer();
-    mockedGetConversationForUser.mockResolvedValue(null);
+    mockedGetConversationOwnership.mockResolvedValue(null);
 
     const response = await POST(
       makeRequest({ query: "سؤال", conversationId: "foreign-conv" }),
