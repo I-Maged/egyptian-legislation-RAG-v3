@@ -15,7 +15,7 @@ export interface CitationMatch {
 
 /** A fresh expression per call: no shared `lastIndex` to corrupt parsing. */
 export function createCitationPattern(): RegExp {
-  return /\[([0-9٠-٩]+)(?:\s*[،,]\s*[^\]\n]{0,80})?\]/g;
+  return /\[\s*([0-9٠-٩]+)\s*(?:\s*[،,]\s*[^\]\n]{0,80})?\]/g;
 }
 
 /** Convert Arabic-Indic digits (٠-٩) to ASCII digits before `Number()`. */
@@ -35,13 +35,19 @@ export function matchCitations(text: string): CitationMatch[] {
     const digits = match[1] ?? "";
     const id = `[${normalizeCitationDigits(digits)}]`;
 
+    const afterDigits = raw.indexOf(digits) + digits.length;
+    const annotation = raw
+      .slice(afterDigits, -1)
+      .replace(/^[\s،,]+/u, "")
+      .trimEnd();
+
     matches.push({
       index: match.index ?? 0,
       raw,
       digits,
       id,
       rank: Number(id.slice(1, -1)),
-      annotation: raw.slice(1 + digits.length, -1),
+      annotation,
     });
   }
 

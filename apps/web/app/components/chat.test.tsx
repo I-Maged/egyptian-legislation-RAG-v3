@@ -233,7 +233,7 @@ describe("Chat citation modal", () => {
 
     const badge = await screen.findByRole("button", { name: "[1]" });
 
-    expect(screen.getByText(/المادة 999/)).toBeInTheDocument();
+    expect(screen.queryByText(/المادة 999/)).not.toBeInTheDocument();
     expect(document.querySelector(".sources")).toHaveTextContent("المادة 241");
     expect(document.querySelector(".sources")).not.toHaveTextContent("999");
 
@@ -243,6 +243,32 @@ describe("Chat citation modal", () => {
 
     expect(dialog).toHaveTextContent("المادة 241");
     expect(dialog).not.toHaveTextContent("999");
+  });
+
+  it("warns in development when the annotation names a different article", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    mockResponse({
+      answer: "المادة [1، المادة 999] تنص على ما يلي.",
+      citations: [{ ...citation, articleNumber: "241" }],
+    });
+
+    render(<Chat />);
+    await askQuestion("سؤال عن مادة");
+    await screen.findByRole("button", { name: "[1]" });
+
+    expect(warn).toHaveBeenCalledWith(
+      "[citation] annotation disagrees with resolved source",
+      expect.objectContaining({
+        id: "[1]",
+        annotation: "المادة 999",
+        articleNumber: "241",
+      }),
+    );
+
+    warn.mockRestore();
+    vi.unstubAllEnvs();
   });
 
   it("badges Arabic-Indic citation digits as [1]", async () => {
@@ -429,7 +455,7 @@ describe("Chat conversation history", () => {
     const badge = await screen.findByRole("button", { name: "[1]" });
 
     expect(document.querySelector(".sources")).toHaveTextContent("المادة 241");
-    expect(screen.getByText(/المادة 999/)).toBeInTheDocument();
+    expect(screen.queryByText(/المادة 999/)).not.toBeInTheDocument();
 
     await user.click(badge);
 

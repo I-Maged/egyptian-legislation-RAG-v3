@@ -46,7 +46,18 @@ describe("citations module", () => {
       digits: "1",
       id: "[1]",
       rank: 1,
-      annotation: "، المادة 241",
+      annotation: "المادة 241",
     });
+  });
+
+  it("matches brackets with inner whitespace", () => {
+    expect(matchCitations("الحكم في [ 1 ] ثم [ ١ ].").map((match) => match.id))
+      .toEqual(["[1]", "[1]"]);
+  });
+
+  it("strips the leading separator from annotations", () => {
+    expect(matchCitations("[ 1 ، المادة 241 ]")[0]?.annotation).toBe(
+      "المادة 241",
+    );
   });
 });
