@@ -1,4 +1,4 @@
-import { CITATION_PATTERN, normalizeCitationDigits } from "@egyptian-law/core/citations";
+import { matchCitations } from "@egyptian-law/core/citations";
 
 import type { LawChunk } from "@egyptian-law/core";
 
@@ -7,11 +7,9 @@ import type { GenerationCitation } from "./types";
 export function extractCitationIds(answer: string): string[] {
   const citationIds = new Set<string>();
 
-  for (const match of answer.matchAll(CITATION_PATTERN)) {
-    const citationNumber = Number(normalizeCitationDigits(match[1] ?? ""));
-
-    if (Number.isInteger(citationNumber) && citationNumber >= 1) {
-      citationIds.add(`[${citationNumber}]`);
+  for (const match of matchCitations(answer)) {
+    if (Number.isInteger(match.rank) && match.rank >= 1) {
+      citationIds.add(match.id);
     }
   }
 
@@ -24,15 +22,13 @@ export function buildCitations(
 ): GenerationCitation[] {
   const referencedIndexes = new Set<number>();
 
-  for (const match of answer.matchAll(CITATION_PATTERN)) {
-    const citationNumber = Number(normalizeCitationDigits(match[1] ?? ""));
-
+  for (const match of matchCitations(answer)) {
     if (
-      Number.isInteger(citationNumber) &&
-      citationNumber >= 1 &&
-      citationNumber <= chunks.length
+      Number.isInteger(match.rank) &&
+      match.rank >= 1 &&
+      match.rank <= chunks.length
     ) {
-      referencedIndexes.add(citationNumber);
+      referencedIndexes.add(match.rank);
     }
   }
 

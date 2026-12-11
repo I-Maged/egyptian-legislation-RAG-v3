@@ -1,6 +1,6 @@
 "use client";
 
-import { CITATION_PATTERN, normalizeCitationDigits } from "@egyptian-law/core/citations";
+import { matchCitations } from "@egyptian-law/core/citations";
 
 import type { ReactNode } from "react";
 
@@ -25,8 +25,8 @@ export function MessageContent({
   const parts: ReactNode[] = [];
   let cursor = 0;
 
-  for (const match of content.matchAll(CITATION_PATTERN)) {
-    const start = match.index ?? 0;
+  for (const match of matchCitations(content)) {
+    const start = match.index;
 
     if (start > cursor) {
       parts.push(content.slice(cursor, start));
@@ -34,9 +34,8 @@ export function MessageContent({
 
     // Only the digits become a badge; any annotation stays plain text, so the
     // badge can never claim metadata that came from the model's wording.
-    const digits = match[1] ?? "";
-    const id = `[${normalizeCitationDigits(digits)}]`;
-    const annotation = match[0].slice(1 + digits.length, -1);
+    const id = match.id;
+    const annotation = match.annotation;
     const citation = citationMap.get(id);
 
     if (citation) {
@@ -56,10 +55,10 @@ export function MessageContent({
         parts.push(annotation);
       }
     } else {
-      parts.push(match[0]);
+      parts.push(match.raw);
     }
 
-    cursor = start + match[0].length;
+    cursor = start + match.raw.length;
   }
 
   if (cursor < content.length) {
