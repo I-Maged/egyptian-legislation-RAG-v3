@@ -486,6 +486,81 @@ describe("Chat conversation history", () => {
 
     info.mockRestore();
   });
+
+  it("refuses a stale title match instead of swallowing the new turn", async () => {
+    const old = "2026-01-01T10:00:00.000Z";
+    const query = "سؤال قديم العنوان";
+
+    mockedFetchConversations.mockResolvedValue([
+      {
+        id: "conv-stale",
+        title: query,
+        messageCount: 2,
+        createdAt: old,
+        updatedAt: old,
+      },
+    ]);
+    mockedFetchConversation.mockResolvedValue({
+      id: "conv-stale",
+      title: query,
+      messages: [
+        { id: "m1", role: "USER" as const, content: query, createdAt: old },
+        {
+          id: "m2",
+          role: "ASSISTANT" as const,
+          content: "إجابة قديمة.",
+          createdAt: old,
+        },
+      ],
+    });
+    mockedSendChatMessage.mockRejectedValue(
+      new ChatRequestError(504, "Failed to get an answer."),
+    );
+
+    renderWithHistory();
+    await askQuestion(query);
+
+    expect(await screen.findByText("Failed to get an answer.")).toBeInTheDocument();
+    expect(screen.queryByText("إجابة قديمة.")).not.toBeInTheDocument();
+    expect(document.querySelector(".message.user")).toHaveTextContent(query);
+  });
+
+  it("refuses to verify an old turn in the active conversation", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const user = userEvent.setup();
+    const old = "2026-01-01T10:00:00.000Z";
+    const query = "سؤال مكرر";
+
+    mockedFetchConversations.mockResolvedValue(sidebarConversations);
+    mockedFetchConversation.mockResolvedValue({
+      id: "conv-9",
+      title: "سؤال سابق",
+      messages: [
+        { id: "m1", role: "USER" as const, content: query, createdAt: old },
+        {
+          id: "m2",
+          role: "ASSISTANT" as const,
+          content: "إجابة سابقة.",
+          createdAt: old,
+        },
+      ],
+    });
+    mockedSendChatMessage.mockRejectedValue(
+      new ChatRequestError(504, "Failed to get an answer."),
+    );
+
+    renderWithHistory();
+    await user.click(await screen.findByText("سؤال سابق"));
+    await askQuestion(query);
+
+    expect(await screen.findByText("Failed to get an answer.")).toBeInTheDocument();
+    expect(info).not.toHaveBeenCalledWith(
+      "[chat-recovery] matched by active conversation",
+      expect.anything(),
+    );
+
+    info.mockRestore();
+  });
 });
 
 describe("Chat sidebar toggle", () => {
