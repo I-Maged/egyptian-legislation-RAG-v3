@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import {
   getConversationForUser,
+  getConversationOwnership,
   getFeedbackForMessages,
   deleteConversation,
 } from "@egyptian-law/db";
@@ -109,9 +110,9 @@ export async function DELETE(_request: Request, context: RouteContext) {
 
   const { id } = await context.params;
 
-  const conversation = await getConversationForUser(id, user.id);
+  const owned = await getConversationOwnership(id, user.id);
 
-  if (!conversation) {
+  if (!owned) {
     return NextResponse.json(
       { error: "المحادثة غير موجودة." },
       { status: 404 },

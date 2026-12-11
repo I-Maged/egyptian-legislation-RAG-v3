@@ -54,3 +54,6 @@ packages/db/seed/data/*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# personal documents must never be committed
+/resume.docx

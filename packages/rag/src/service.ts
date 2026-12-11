@@ -3,6 +3,7 @@ import { extractCitationIds, sanitizeGeneratedAnswer } from "@egyptian-law/gener
 
 import type {
   RagCitation,
+  RagContextDocument,
   RagRequest,
   RagResponse,
   RagRetrievalResult,
@@ -35,10 +36,8 @@ const DEFAULT_SYSTEM_PROMPT = `
 6. أجب باللغة العربية ما لم يطلب المستخدم لغة أخرى.
 7. لا تضف أي تنويه أو إخلاء مسؤولية أو عبارة تفيد بأن الإجابة ليست استشارة قانونية.
 8. لا تضف عبارات ميتا مثل "هذه الإجابة مستمدة من النصوص المقدمة" أو "بناءً على النصوص القانونية المقدمة".
-9. عند الاستناد إلى مصدر، استخدم رقم المصدر كما هو ظاهر في السياق، مثل [1] أو [2].
-10. لا تستخدم صيغة [C1] أو أي صيغة أخرى.
-11. لا تغيّر نفي الحكم أو شروطه أو استثناءاته أو نطاق تطبيقه عند إعادة الصياغة. إذا ورد في النص "لا يجوز ... إلا ..."، فحافظ على المنع والاستثناء معًا.
-12. عند الاستناد إلى مصدر، اكتب رقم المصدر وحده بين قوسين مربعة بأرقام ASCII فقط: [1] أو [2]. مثال صحيح: [1]. أمثلة خاطئة: [1، المادة 241] و[١]. اكتب رقم المادة خارج القوسين، مثل: «المادة 241 وفقًا لـ [1]»؛ بيانات المصدر الأخرى تُعرض في بطاقة المصدر ولا تُكتب داخل القوسين.
+9. عند الاستناد إلى مصدر، اكتب رقم المصدر وحده بين قوسين مربعة بأرقام ASCII فقط، مثل [1]. لا تكتب [1، المادة 241]. اكتب رقم المادة خارج القوسين، مثل: «المادة 241 وفقًا لـ [1]»؛ بيانات المصدر الأخرى تُعرض في بطاقة المصدر ولا تُكتب داخل القوسين.
+10. لا تغيّر نفي الحكم أو شروطه أو استثناءاته أو نطاق تطبيقه عند إعادة الصياغة. إذا ورد في النص "لا يجوز ... إلا ..."، فحافظ على المنع والاستثناء معًا.
 
 السياق القانوني سيظهر على النحو التالي:
 
@@ -47,8 +46,6 @@ const DEFAULT_SYSTEM_PROMPT = `
 
 [2]
 ...
-
-استخدم أرقام المصادر [1]، [2]، إلخ عند الاستناد إلى النصوص.
 `.trim();
 
 export function serializeRagContextDocument(
@@ -135,18 +132,17 @@ ${context}
 
 إذا كانت النصوص غير كافية، وضّح أن المعلومات المتاحة لا تكفي للإجابة.
 
-عند استخدام نص قانوني، ضع رقم المصدر وحده بين أقواس مربعة بأرقام ASCII فقط: [1] أو [2].
-لا تكتب [1، المادة 241] ولا [١]؛ اكتب رقم المادة خارج الأقواس، مثل: «المادة 241 وفقًا لـ [1]».
-لا تستخدم أي صيغة أخرى لأرقام المصادر.
+عند الاستناد إلى نص قانوني، اكتفِ برقم المصدر بين قوسين مربعة بأرقام ASCII، مثل [1].
 لا تضف في نهاية الإجابة أي تنويه أو إخلاء مسؤولية أو عبارة عن كونها ليست استشارة قانونية.
 لا تضف تعليقاً ميتا عن مصدر الإجابة؛ أخرج الإجابة القانونية نفسها فقط مع الإحالات المناسبة.
 لا تغيّر نفي الحكم أو شروطه أو استثناءاته أثناء التلخيص أو إعادة الصياغة.
 `.trim();
 }
 
-function buildCitations(
+export function buildCitations(
   answer: string,
   retrieved: RagRetrievalResult[],
+  contextDocuments: RagContextDocument[],
 ): RagCitation[] {
   const citationIds = extractCitationIds(answer);
 
@@ -163,6 +159,16 @@ function buildCitations(
 
     if (!result) {
       return [];
+    }
+
+    // Fail loudly if prompt numbering ever drifts from citation ranks: a badge
+    // pointing at the wrong article is worse than no badge.
+    const expectedCitationId = contextDocuments[index]?.citationId;
+
+    if (citationId !== expectedCitationId) {
+      throw new Error(
+        `Citation ${citationId} disagrees with context id ${expectedCitationId ?? "none"} at rank ${rank}.`,
+      );
     }
 
     const { chunk } = result;
@@ -286,7 +292,7 @@ export class RagService {
     return {
       answer,
 
-      citations: buildCitations(answer, retrieved),
+      citations: buildCitations(answer, retrieved, context.documents),
 
       retrieved,
 

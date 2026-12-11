@@ -48,9 +48,14 @@ interface RecoveredAnswer {
   messages: Message[];
 }
 
+const RECOVERY_CANDIDATE_LIMIT = 5;
+// Stored timestamps come from the server; allow modest client/server skew.
+const RECOVERY_CLOCK_TOLERANCE_MS = 60_000;
+
 function hasVerifiedAnswer(
   messages: ConversationMessage[],
   query: string,
+  boundary: number,
 ): boolean {
   const lastUserIndex = messages.reduce(
     (found, message, index) => (message.role === "USER" ? index : found),
@@ -63,7 +68,11 @@ function hasVerifiedAnswer(
 
   return messages
     .slice(lastUserIndex + 1)
-    .some((message) => message.role === "ASSISTANT");
+    .some(
+      (message) =>
+        message.role === "ASSISTANT" &&
+        Date.parse(message.createdAt) >= boundary,
+    );
 }
 
 /**
@@ -75,10 +84,12 @@ async function recoverSavedAnswer(
   conversationId: string | null,
   requestStartedAt: number,
 ): Promise<RecoveredAnswer | null> {
+  const boundary = requestStartedAt - RECOVERY_CLOCK_TOLERANCE_MS;
+
   if (conversationId) {
     const detail = await fetchConversation(conversationId);
 
-    if (hasVerifiedAnswer(detail.messages, query)) {
+    if (hasVerifiedAnswer(detail.messages, query, boundary)) {
       console.info("[chat-recovery] matched by active conversation", {
         conversationId,
       });
@@ -96,7 +107,12 @@ async function recoverSavedAnswer(
 
   const conversations = await fetchConversations();
   const expectedTitle = deriveChatTitle(query);
-  const titleMatches = conversations.filter(
+  // Every candidate must be recent — a stale title match is not evidence of
+  // a saved answer for this turn.
+  const recent = conversations.filter(
+    (conversation) => Date.parse(conversation.updatedAt) >= boundary,
+  );
+  const titleMatches = recent.filter(
     (conversation) => conversation.title === expectedTitle,
   );
 
@@ -108,22 +124,21 @@ async function recoverSavedAnswer(
       conversation,
       path: "title" as const,
     })),
-    ...conversations
+    ...recent
       .filter(
         (conversation) =>
-          Date.parse(conversation.updatedAt) >= requestStartedAt &&
           !titleMatches.some((match) => match.id === conversation.id),
       )
       .map((conversation) => ({
         conversation,
         path: "recency fallback" as const,
       })),
-  ];
+  ].slice(0, RECOVERY_CANDIDATE_LIMIT);
 
-  for (const { conversation, path } of candidates.slice(0, 5)) {
+  for (const { conversation, path } of candidates) {
     const detail = await fetchConversation(conversation.id);
 
-    if (!hasVerifiedAnswer(detail.messages, query)) {
+    if (!hasVerifiedAnswer(detail.messages, query, boundary)) {
       console.warn("[chat-recovery] candidate failed verification", {
         path,
         conversationId: conversation.id,
@@ -143,8 +158,8 @@ async function recoverSavedAnswer(
 
   console.warn("[chat-recovery] no verified saved answer", {
     title: expectedTitle,
-    since: new Date(requestStartedAt).toISOString(),
-    candidates: candidates.length,
+    boundary: new Date(boundary).toISOString(),
+    candidateCount: candidates.length,
   });
 
   return null;

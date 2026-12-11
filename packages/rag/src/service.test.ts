@@ -9,6 +9,7 @@ import type {
 import type { LawChunk } from "@egyptian-law/core";
 
 import {
+  buildCitations,
   createRagService,
   serializeRagContextDocument,
   type RagRetriever,
@@ -269,7 +270,7 @@ describe("createRagService", () => {
     // ).toEqual(["1", "2", "3"]);
   });
 
-  it("hardens both prompts against annotated and Arabic-Indic brackets", async () => {
+  it("states the citation rule once with a single counter-example", async () => {
     const generationProvider = createGenerationProvider();
     const service = createRagService(
       createRetriever([createRetrievalResult()]),
@@ -279,11 +280,15 @@ describe("createRagService", () => {
     await service.answer({ query: "ما هي المادة الأولى؟" });
 
     const request = vi.mocked(generationProvider.generate).mock.calls[0]?.[0];
+    const system = request?.system ?? "";
+    const prompt = request?.prompt ?? "";
 
-    for (const counterExample of ["[1، المادة 241]", "[١]"]) {
-      expect(request?.system).toContain(counterExample);
-      expect(request?.prompt).toContain(counterExample);
-    }
+    expect(system.match(/\[1، المادة 241\]/g)).toHaveLength(1);
+    expect(system).toContain("مثل [1]");
+    expect(prompt).toContain("مثل [1]");
+    expect(system).not.toContain("[١]");
+    expect(prompt).not.toContain("[١]");
+    expect(prompt).not.toContain("[1، المادة 241]");
   });
 
   it("resolves annotated and Arabic-Indic citations to the retrieved chunks", async () => {
@@ -311,6 +316,22 @@ describe("createRagService", () => {
       { id: "[2]", rank: 2, chunkId: "chunk-2", articleNumber: "54" },
     ]);
     expect(JSON.stringify(response.citations)).not.toContain("999");
+  });
+
+  it("throws when a citation rank disagrees with the context numbering", async () => {
+    const service = createRagService(
+      createRetriever([createRetrievalResult()]),
+      createGenerationProvider(),
+    );
+
+    const response = await service.answer({ query: "ما هي المادة الأولى؟" });
+    const documents = response.context.documents.map((document, index) =>
+      index === 0 ? { ...document, citationId: "[9]" } : document,
+    );
+
+    expect(() => buildCitations("[1]", response.retrieved, documents)).toThrow(
+      /disagrees with context id \[9\]/,
+    );
   });
 
   it("stores the prompt index as the citation rank", async () => {

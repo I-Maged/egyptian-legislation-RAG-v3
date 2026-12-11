@@ -7,6 +7,7 @@ vi.mock("@/lib/auth/session", () => ({
 
 vi.mock("@egyptian-law/db", () => ({
   getConversationForUser: vi.fn(),
+  getConversationOwnership: vi.fn(),
   getFeedbackForMessages: vi.fn(),
   deleteConversation: vi.fn(),
 }));
@@ -15,6 +16,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import {
   deleteConversation,
   getConversationForUser,
+  getConversationOwnership,
   getFeedbackForMessages,
 } from "@egyptian-law/db";
 
@@ -22,6 +24,7 @@ import { DELETE, GET } from "./route";
 
 const mockedGetCurrentUser = vi.mocked(getCurrentUser);
 const mockedGetConversationForUser = vi.mocked(getConversationForUser);
+const mockedGetConversationOwnership = vi.mocked(getConversationOwnership);
 const mockedGetFeedbackForMessages = vi.mocked(getFeedbackForMessages);
 const mockedDeleteConversation = vi.mocked(deleteConversation);
 
@@ -89,6 +92,7 @@ describe("GET /api/conversations/[id]", () => {
 
     expect(data.conversation.id).toBe("conv-1");
     expect((data.conversation.messages as unknown[]).length).toBe(1);
+    expect(mockedGetConversationOwnership).not.toHaveBeenCalled();
   });
 
   it("returns stored citations with ids from the 1-based retrieval rank", async () => {
@@ -234,7 +238,7 @@ describe("DELETE /api/conversations/[id]", () => {
   });
 
   it("returns 404 when the conversation is missing or foreign", async () => {
-    mockedGetConversationForUser.mockResolvedValue(null);
+    mockedGetConversationOwnership.mockResolvedValue(null);
 
     const response = await DELETE(
       new Request("http://localhost/x", { method: "DELETE" }),
@@ -242,11 +246,19 @@ describe("DELETE /api/conversations/[id]", () => {
     );
 
     expect(response.status).toBe(404);
+    expect(mockedGetConversationOwnership).toHaveBeenCalledWith(
+      "nope",
+      "user-1",
+    );
+    expect(mockedGetConversationForUser).not.toHaveBeenCalled();
     expect(mockedDeleteConversation).not.toHaveBeenCalled();
   });
 
   it("deletes an owned conversation and returns 204", async () => {
-    mockedGetConversationForUser.mockResolvedValue(conversation);
+    mockedGetConversationOwnership.mockResolvedValue({
+      id: "conv-1",
+      userId: "user-1",
+    });
     mockedDeleteConversation.mockResolvedValue({
       id: "conv-1",
       userId: "user-1",
@@ -261,6 +273,11 @@ describe("DELETE /api/conversations/[id]", () => {
     );
 
     expect(response.status).toBe(204);
+    expect(mockedGetConversationOwnership).toHaveBeenCalledWith(
+      "conv-1",
+      "user-1",
+    );
+    expect(mockedGetConversationForUser).not.toHaveBeenCalled();
     expect(mockedDeleteConversation).toHaveBeenCalledWith("conv-1");
   });
 });

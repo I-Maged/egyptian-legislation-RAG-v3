@@ -58,6 +58,7 @@ export async function getConversationForUser(id: string, userId: string) {
           ragRun: {
             include: {
               citations: {
+                orderBy: { rank: "asc" },
                 include: { chunk: { include: { document: true } } },
               },
             },
@@ -65,6 +66,14 @@ export async function getConversationForUser(id: string, userId: string) {
         },
       },
     },
+  });
+}
+
+/** Cheap ownership check for mutation routes — no messages or citations. */
+export async function getConversationOwnership(id: string, userId: string) {
+  return prisma.conversation.findFirst({
+    where: { id, userId },
+    select: { id: true, userId: true },
   });
 }
 
