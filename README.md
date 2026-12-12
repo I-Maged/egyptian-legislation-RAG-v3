@@ -91,7 +91,7 @@ cp .env.example .env   # then fill POSTGRES_PASSWORD + AUTH_SECRET
 docker compose up --build -d
 ```
 
-Local dev (without Docker) still uses `packages/db/docker-compose.yml` for Postgres plus `apps/web/.env.local`. See `evaluation/ragas/README.md` for the Python evaluator.
+Local dev (without Docker) still uses `packages/db/docker-compose.yml` for Postgres plus an optional root `.env.local` for machine-local overrides (e.g. `OLLAMA_HOST=http://127.0.0.1:11434`). See `evaluation/ragas/README.md` for the Python evaluator.
 
 ### 2.3 Tests
 

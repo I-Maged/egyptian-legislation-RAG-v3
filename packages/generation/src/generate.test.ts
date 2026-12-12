@@ -101,6 +101,32 @@ describe("generateAnswer", () => {
     ).toBe("النص القانوني ينص على الحكم المذكور [1].");
   });
 
+  it("strips markdown emphasis from the returned answer without altering Arabic text", async () => {
+    const rawSentence =
+      "إذا أنهى صاحب العمل **العقد غير محدد المدة** لسبب غير مشروع، كان للعامل الحق في تعويض [1].";
+    const expectedSentence =
+      "إذا أنهى صاحب العمل العقد غير محدد المدة لسبب غير مشروع، كان للعامل الحق في تعويض [1].";
+
+    const provider: GenerationProvider = {
+      model: "test-model",
+      generate: vi.fn().mockResolvedValue({
+        answer: rawSentence,
+        metadata: { model: "test-model", durationMs: 10 },
+      }),
+    };
+
+    const result = await generateAnswer(provider, {
+      query: "ما حكم إنهاء العقد غير محدد المدة؟",
+      chunks: [createChunk()],
+    });
+
+    expect(result.answer).not.toContain("**");
+    expect(result.answer).toBe(expectedSentence);
+    expect(
+      sanitizeGeneratedAnswer("* **العقد غير محدد المدة**: *تسرى* أحكام __القانون__ [1]."),
+    ).toBe("* العقد غير محدد المدة: تسرى أحكام القانون [1].");
+  });
+
   it("passes generation configuration to the provider", async () => {
     const provider: GenerationProvider = {
       model: "test-model",
