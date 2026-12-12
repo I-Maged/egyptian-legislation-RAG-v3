@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createCitationPattern,
+  isArticleNumberBracket,
   matchCitations,
   normalizeCitationDigits,
 } from "./citations";
@@ -59,5 +60,32 @@ describe("citations module", () => {
     expect(matchCitations("[ 1 ، المادة 241 ]")[0]?.annotation).toBe(
       "المادة 241",
     );
+  });
+
+  it("reads a bare bracket after المادة/مادة/رقم as an article number", () => {
+    for (const sentence of [
+      "وفقًا للمادة [97] تكون المدة ستين يومًا.",
+      "مادة [12] تنص على الحكم.",
+      "رقم [241] هو رقم القانون.",
+    ]) {
+      const match = matchCitations(sentence)[0]!;
+
+      expect(isArticleNumberBracket(sentence, match)).toBe(true);
+    }
+  });
+
+  it("lets the article reading win even when the number is a valid rank", () => {
+    const sentence = "المادة [1] تنص على الحكم.";
+    const match = matchCitations(sentence)[0]!;
+
+    expect(match.rank).toBe(1);
+    expect(isArticleNumberBracket(sentence, match)).toBe(true);
+  });
+
+  it("keeps an annotated bracket a citation even after المادة", () => {
+    const sentence = "المادة [1، المادة 241] تنص على الحكم.";
+    const match = matchCitations(sentence)[0]!;
+
+    expect(isArticleNumberBracket(sentence, match)).toBe(false);
   });
 });

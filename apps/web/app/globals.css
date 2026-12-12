@@ -286,6 +286,16 @@ button {
   color: #b91c1c;
 }
 
+.sources-degraded {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border: 1px solid #f59e0b;
+  border-radius: 6px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12px;
+}
+
 .sources {
   margin-top: 20px;
   padding-top: 14px;

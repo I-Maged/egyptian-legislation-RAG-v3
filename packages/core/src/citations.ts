@@ -2,7 +2,17 @@
  * Citation syntax shared by the server-side extractor and the client renderer.
  *
  * The annotation suffix (e.g. `[1، المادة 241]`) is tolerated only so the badge
- * can be recovered; it is never used as citation metadata.
+ * can be recovered; it is never used as citation metadata, and the model is
+ * not chased any further to correct it.
+ *
+ * Article-number rule: a *bare* bracketed number (no annotation suffix)
+ * immediately following `المادة`, `مادة`, or `رقم` (with optional whitespace)
+ * is an article number, not a citation marker. It is never emitted, never
+ * resolved, never removed from the answer, and never counted as a drop. The
+ * article reading wins even when the number also happens to be a valid
+ * retrieval rank in the context. An annotated bracket such as
+ * `[1، المادة 241]` remains a citation marker: the annotation is evidence of
+ * an attempted source citation, not a bare article reference.
  */
 export interface CitationMatch {
   index: number;
@@ -26,6 +36,23 @@ export function normalizeCitationDigits(value: string): string {
 }
 
 /** The single entry point for both the server extractor and the renderer. */
+/**
+ * Apply the article-number rule above: the label immediately before the
+ * bracket decides the reading, regardless of the number's value.
+ */
+export function isArticleNumberBracket(
+  text: string,
+  match: CitationMatch,
+): boolean {
+  if (match.annotation) {
+    return false;
+  }
+
+  const before = text.slice(0, match.index);
+
+  return /(?:ال)?مادة\s*$|رقم\s*$/u.test(before);
+}
+
 export function matchCitations(text: string): CitationMatch[] {
   const pattern = createCitationPattern();
   const matches: CitationMatch[] = [];

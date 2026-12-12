@@ -1,3 +1,5 @@
+import { CITATION_FORMAT_RULE } from "./citation-rule";
+
 import type { RagContext } from "./types";
 
 export interface RagPrompt {
@@ -15,16 +17,19 @@ const DEFAULT_SYSTEM_INSTRUCTION = `
 3. لا تخترع مادة قانونية أو رقم قانون أو حكمًا أو معلومة غير موجودة في السياق.
 4. إذا كان السياق غير كافٍ للإجابة، صرّح بوضوح بأن المعلومات المتاحة لا تكفي للإجابة بشكل موثوق.
 5. ميّز بين ما ينص عليه القانون صراحةً وما هو استنتاج.
-6. عند الاستناد إلى نص قانوني، استخدم رقم المصدر الموجود بين الأقواس مثل [1] أو [2].
+6. ${CITATION_FORMAT_RULE}
 7. لا تنشئ مصادر أو مراجع وهمية.
 8. لا تغيّر صياغة النص القانوني عند نقله على أنه اقتباس حرفي.
 9. إذا كانت النصوص المسترجعة تتعلق بأكثر من قانون، وضّح القانون الذي تستند إليه كل نقطة.
 10. لا تقدم رأيًا قانونيًا جازمًا يتجاوز النصوص المسترجعة.
-
-صيغة الاستشهاد:
-استخدم [1] أو [2] أو [3] للإشارة إلى المصادر الموجودة في السياق.
 `;
 
+/**
+ * @deprecated Use `RagService.answer()` (via `createRagService`) so the prompt,
+ * citation resolution and answer sanitization stay in sync. This builder is
+ * retained for compatibility and shares the service's citation rule instead
+ * of maintaining its own copy.
+ */
 export function buildRagPrompt(
   query: string,
   context: RagContext,
@@ -50,7 +55,7 @@ ${context.text}
 
 - أجب مباشرة عن السؤال.
 - استخدم المصادر المسترجعة فقط.
-- ضع الاستشهاد المناسب [رقم المصدر] بعد كل معلومة قانونية مهمة.
+- ${CITATION_FORMAT_RULE}
 - إذا لم يكن السياق كافيًا، قل ذلك بوضوح بدل التخمين.
 `.trim();
 

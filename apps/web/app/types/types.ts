@@ -25,6 +25,9 @@ type Message = {
   role: "user" | "assistant";
   content: string;
   citations?: Citation[];
+  citationsDegraded?: boolean;
+  droppedCitationCount?: number;
+  droppedCitationIds?: string[];
   persistedId?: string;
   feedback?: MessageFeedbackType | null;
 };

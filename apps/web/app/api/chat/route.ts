@@ -117,6 +117,9 @@ export async function POST(request: Request) {
         generationTimeMs: Math.round(response.generation.durationMs),
         totalTimeMs: Math.round(performance.now() - startedAt),
         citations: buildCitationRecords(response),
+        citationsDegraded: response.citationsDegraded,
+        droppedCitationCount: response.droppedCitationCount,
+        droppedCitationIds: response.droppedCitationIds,
       },
     });
 
@@ -124,6 +127,9 @@ export async function POST(request: Request) {
       conversationId,
       answer: response.answer,
       citations: response.citations,
+      citationsDegraded: response.citationsDegraded,
+      droppedCitationCount: response.droppedCitationCount,
+      droppedCitationIds: response.droppedCitationIds,
       generation: response.generation,
       messageId: assistantMessage.id,
     });

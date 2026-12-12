@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  isArticleNumberBracket,
   matchCitations,
   normalizeCitationDigits,
 } from "@egyptian-law/core/citations";
@@ -47,7 +48,7 @@ export function MessageContent({
     const id = match.id;
     const citation = citationMap.get(id);
 
-    if (citation) {
+    if (citation && !isArticleNumberBracket(content, match)) {
       if (process.env.NODE_ENV === "development") {
         const annotated = annotationArticleNumber(match.annotation);
         const actual = normalizeCitationDigits(citation.articleNumber);

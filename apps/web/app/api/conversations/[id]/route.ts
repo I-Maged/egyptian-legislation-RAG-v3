@@ -91,6 +91,9 @@ export async function GET(_request: Request, context: RouteContext) {
           ? {
               myFeedback: feedbackByMessageId.get(message.id) ?? null,
               citations: toApiCitations(message),
+              citationsDegraded: message.ragRun?.citationsDegraded ?? false,
+              droppedCitationCount: message.ragRun?.droppedCitationCount ?? 0,
+              droppedCitationIds: message.ragRun?.droppedCitationIds ?? [],
             }
           : {}),
       })),

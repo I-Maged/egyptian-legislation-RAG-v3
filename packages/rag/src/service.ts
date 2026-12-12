@@ -1,5 +1,11 @@
+import {
+  isArticleNumberBracket,
+  matchCitations,
+} from "@egyptian-law/core/citations";
 import type { GenerationProvider } from "@egyptian-law/generation";
-import { extractCitationIds, sanitizeGeneratedAnswer } from "@egyptian-law/generation";
+import { sanitizeGeneratedAnswer } from "@egyptian-law/generation";
+
+import { CITATION_FORMAT_RULE } from "./citation-rule";
 
 import type {
   RagCitation,
@@ -36,7 +42,7 @@ const DEFAULT_SYSTEM_PROMPT = `
 6. أجب باللغة العربية ما لم يطلب المستخدم لغة أخرى.
 7. لا تضف أي تنويه أو إخلاء مسؤولية أو عبارة تفيد بأن الإجابة ليست استشارة قانونية.
 8. لا تضف عبارات ميتا مثل "هذه الإجابة مستمدة من النصوص المقدمة" أو "بناءً على النصوص القانونية المقدمة".
-9. عند الاستناد إلى مصدر، اكتب رقم المصدر وحده بين قوسين مربعة بأرقام ASCII فقط، مثل [1]. لا تكتب [1، المادة 241]. اكتب رقم المادة خارج القوسين، مثل: «المادة 241 وفقًا لـ [1]»؛ بيانات المصدر الأخرى تُعرض في بطاقة المصدر ولا تُكتب داخل القوسين.
+9. ${CITATION_FORMAT_RULE} مثال خاطئ: [1، المادة 241].
 10. لا تغيّر نفي الحكم أو شروطه أو استثناءاته أو نطاق تطبيقه عند إعادة الصياغة. إذا ورد في النص "لا يجوز ... إلا ..."، فحافظ على المنع والاستثناء معًا.
 
 السياق القانوني سيظهر على النحو التالي:
@@ -132,25 +138,53 @@ ${context}
 
 إذا كانت النصوص غير كافية، وضّح أن المعلومات المتاحة لا تكفي للإجابة.
 
-عند الاستناد إلى نص قانوني، اكتفِ برقم المصدر بين قوسين مربعة بأرقام ASCII، مثل [1].
+${CITATION_FORMAT_RULE}
 لا تضف في نهاية الإجابة أي تنويه أو إخلاء مسؤولية أو عبارة عن كونها ليست استشارة قانونية.
 لا تضف تعليقاً ميتا عن مصدر الإجابة؛ أخرج الإجابة القانونية نفسها فقط مع الإحالات المناسبة.
 لا تغيّر نفي الحكم أو شروطه أو استثناءاته أثناء التلخيص أو إعادة الصياغة.
 `.trim();
 }
 
-export function buildCitations(
+export interface DroppedCitation {
+  id: string;
+  rank: number;
+  reason: "out-of-range" | "context-mismatch";
+  expectedId?: string;
+}
+
+export interface CitationResolution {
+  citations: RagCitation[];
+  /** Every marker that could not be tied to a source in the prompt context. */
+  dropped: DroppedCitation[];
+  /** Number of distinct markers the model wrote in the answer. */
+  emitted: number;
+}
+
+/**
+ * Resolve the markers in an answer against the numbered prompt context.
+ * An unresolvable marker is dropped and reported by `RagService`; it never
+ * aborts the whole response.
+ */
+export function resolveCitations(
   answer: string,
   retrieved: RagRetrievalResult[],
   contextDocuments: RagContextDocument[],
-): RagCitation[] {
-  const citationIds = extractCitationIds(answer);
+): CitationResolution {
+  // Article numbers in brackets (after المادة/مادة/رقم) are not markers at
+  // all: they are neither emitted nor dropped, and stay in the answer.
+  const emittedIds = new Set(
+    matchCitations(answer)
+      .filter((match) => !isArticleNumberBracket(answer, match))
+      .map((match) => match.id),
+  );
+  const citations: RagCitation[] = [];
+  const dropped: DroppedCitation[] = [];
 
-  return citationIds.flatMap((citationId) => {
+  for (const citationId of emittedIds) {
     const match = /^\[(\d+)\]$/.exec(citationId);
 
     if (!match) {
-      return [];
+      continue;
     }
 
     const rank = Number(match[1]);
@@ -158,44 +192,62 @@ export function buildCitations(
     const result = retrieved[index];
 
     if (!result) {
-      return [];
+      dropped.push({ id: citationId, rank, reason: "out-of-range" });
+      continue;
     }
 
-    // Fail loudly if prompt numbering ever drifts from citation ranks: a badge
-    // pointing at the wrong article is worse than no badge.
-    const expectedCitationId = contextDocuments[index]?.citationId;
+    // The prompt numbering must agree with the citation rank. If it does not,
+    // we cannot prove which source the marker refers to, so drop the badge.
+    const expectedId = contextDocuments[index]?.citationId;
 
-    if (citationId !== expectedCitationId) {
-      throw new Error(
-        `Citation ${citationId} disagrees with context id ${expectedCitationId ?? "none"} at rank ${rank}.`,
+    if (citationId !== expectedId) {
+      dropped.push(
+        expectedId === undefined
+          ? { id: citationId, rank, reason: "context-mismatch" }
+          : {
+              id: citationId,
+              rank,
+              reason: "context-mismatch",
+              expectedId,
+            },
       );
+      continue;
     }
 
     const { chunk } = result;
 
-    return [
-      {
-        id: citationId,
-        rank,
+    citations.push({
+      id: citationId,
+      rank,
 
-        chunkId: chunk.id,
+      chunkId: chunk.id,
 
-        lawName: chunk.law_name,
-        lawNumber: chunk.law_number,
-        year: chunk.year,
+      lawName: chunk.law_name,
+      lawNumber: chunk.law_number,
+      year: chunk.year,
 
-        articleNumber: chunk.article_number,
-        articleTitle: chunk.article_title,
+      articleNumber: chunk.article_number,
+      articleTitle: chunk.article_title,
 
-        text: chunk.text,
+      text: chunk.text,
 
-        sourceFile: chunk.provenance.source_file,
+      sourceFile: chunk.provenance.source_file,
 
-        pageStart: chunk.provenance.page_start,
-        pageEnd: chunk.provenance.page_end,
-      },
-    ];
-  });
+      pageStart: chunk.provenance.page_start,
+      pageEnd: chunk.provenance.page_end,
+    });
+  }
+
+  return { citations, dropped, emitted: emittedIds.size };
+}
+
+/** Convenience wrapper for callers that only need the resolved citations. */
+export function buildCitations(
+  answer: string,
+  retrieved: RagRetrievalResult[],
+  contextDocuments: RagContextDocument[],
+): RagCitation[] {
+  return resolveCitations(answer, retrieved, contextDocuments).citations;
 }
 
 export class RagService {
@@ -239,6 +291,9 @@ export class RagService {
       return {
         answer: "المعلومات المتاحة لا تكفي للإجابة بشكل موثوق.",
         citations: [],
+        citationsDegraded: false,
+        droppedCitationCount: 0,
+        droppedCitationIds: [],
         retrieved: [],
         context: {
           documents: [],
@@ -256,12 +311,18 @@ export class RagService {
 
     const context = buildContext(retrieved);
 
-    const systemPrompt = [
+    const systemParts = [
       this.options.systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
       request.systemInstruction?.trim(),
-    ]
-      .filter(Boolean)
-      .join("\n\n");
+    ].filter(Boolean) as string[];
+
+    // Even a caller-supplied system prompt must carry the citation rule:
+    // without it the model falls back to article numbers inside the brackets.
+    if (!systemParts.some((part) => part.includes(CITATION_FORMAT_RULE))) {
+      systemParts.push(CITATION_FORMAT_RULE);
+    }
+
+    const systemPrompt = systemParts.join("\n\n");
 
     const startedAt = performance.now();
 
@@ -283,16 +344,52 @@ export class RagService {
         : {}),
     });
 
-    const answer = sanitizeGeneratedAnswer(generationResponse.answer);
+    const sanitized = sanitizeGeneratedAnswer(generationResponse.answer);
 
-    if (answer.length === 0) {
+    if (sanitized.length === 0) {
       throw new Error("Generation provider returned an empty answer.");
+    }
+
+    const resolution = resolveCitations(sanitized, retrieved, context.documents);
+
+    const droppedCount = resolution.dropped.length;
+
+    // A confident answer with no verifiable sources is worse than a refusal.
+    // Partial drops keep the sentence exactly as generated; the degraded flag
+    // and dropped ids explain the unverified marker in the UI.
+    const answer =
+      droppedCount > 0 && resolution.citations.length === 0
+        ? "المعلومات المتاحة لا تكفي للإجابة بشكل موثوق."
+        : sanitized;
+
+    if (droppedCount > 0) {
+      console.warn("[rag] unresolved citations", {
+        question: query,
+        emittedDistinctCount: resolution.emitted,
+        resolvedCount: resolution.citations.length,
+        droppedCount,
+        dropped: resolution.dropped,
+      });
+    } else if (resolution.emitted === 0) {
+      // An honest refusal (no markers at all) is not a citation failure.
+      console.debug("[rag] no citation markers", {
+        question: query,
+        emittedDistinctCount: 0,
+        resolvedCount: 0,
+        droppedCount: 0,
+      });
     }
 
     return {
       answer,
 
-      citations: buildCitations(answer, retrieved, context.documents),
+      citations: resolution.citations,
+
+      citationsDegraded: droppedCount > 0,
+
+      droppedCitationCount: droppedCount,
+
+      droppedCitationIds: resolution.dropped.map((item) => item.id),
 
       retrieved,
 

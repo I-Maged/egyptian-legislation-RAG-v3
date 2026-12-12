@@ -18,6 +18,9 @@ export interface CreateRagRunInput {
   generationTimeMs?: number | null;
   totalTimeMs?: number | null;
   citations?: CreateRagCitationInput[];
+  citationsDegraded?: boolean;
+  droppedCitationCount?: number;
+  droppedCitationIds?: string[];
 }
 
 export interface AppendMessageInput {
@@ -123,6 +126,9 @@ export async function appendMessage(input: AppendMessageInput) {
                   retrievalTimeMs: input.ragRun.retrievalTimeMs ?? null,
                   generationTimeMs: input.ragRun.generationTimeMs ?? null,
                   totalTimeMs: input.ragRun.totalTimeMs ?? null,
+                  citationsDegraded: input.ragRun.citationsDegraded ?? false,
+                  droppedCitationCount: input.ragRun.droppedCitationCount ?? 0,
+                  droppedCitationIds: input.ragRun.droppedCitationIds ?? [],
                   ...(input.ragRun.citations && input.ragRun.citations.length > 0
                     ? {
                         citations: {

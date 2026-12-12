@@ -91,6 +91,14 @@ export interface RagResponse {
 
   citations: RagCitation[];
 
+  /** True when at least one emitted marker could not be tied to a source. */
+  citationsDegraded: boolean;
+
+  droppedCitationCount: number;
+
+  /** The exact markers that were dropped, e.g. `["[9]"]`. */
+  droppedCitationIds: string[];
+
   retrieved: RagRetrievalResult[];
 
   context: RagContext;

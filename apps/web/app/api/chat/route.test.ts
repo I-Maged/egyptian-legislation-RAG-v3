@@ -247,6 +247,52 @@ describe("POST /api/chat", () => {
     ]);
   });
 
+  it("persists and returns the degraded citation state", async () => {
+    mockedGetRagService.mockReturnValue({
+      answer: vi.fn().mockResolvedValue({
+        answer: "الحكم الأول [1] والمرجع [9].",
+        citations: [
+          {
+            id: "[1]",
+            rank: 1,
+            chunkId: "chunk-1",
+            lawName: "قانون العمل",
+            lawNumber: "148",
+            year: "2019",
+            articleNumber: "35",
+            articleTitle: null,
+            text: "النص.",
+            sourceFile: "labour.pdf",
+            pageStart: 1,
+            pageEnd: 1,
+          },
+        ],
+        citationsDegraded: true,
+        droppedCitationCount: 1,
+        droppedCitationIds: ["[9]"],
+        retrieved: [{ chunk: { id: "chunk-1" }, retrievalScore: 0.3 }],
+        context: { documents: [], text: "" },
+        retrieval: { durationMs: 1 },
+        generation: { model: "test-model", durationMs: 1 },
+      }),
+    } as never);
+
+    mockedCreateConversation.mockResolvedValue(conversation);
+
+    const response = await POST(makeRequest({ query: "سؤال" }));
+    const body = await response.json();
+
+    expect(body.citationsDegraded).toBe(true);
+    expect(body.droppedCitationCount).toBe(1);
+    expect(body.droppedCitationIds).toEqual(["[9]"]);
+
+    expect(mockedAppendMessage.mock.calls[1]![0].ragRun).toMatchObject({
+      citationsDegraded: true,
+      droppedCitationCount: 1,
+      droppedCitationIds: ["[9]"],
+    });
+  });
+
   it("keeps the rank of a duplicated chunk tied to the cited index", async () => {
     mockedGetRagService.mockReturnValue({
       answer: vi.fn().mockResolvedValue({

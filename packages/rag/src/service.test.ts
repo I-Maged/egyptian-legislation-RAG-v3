@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
   GenerationProvider,
@@ -10,7 +10,9 @@ import type { LawChunk } from "@egyptian-law/core";
 
 import {
   buildCitations,
+  CITATION_FORMAT_RULE,
   createRagService,
+  resolveCitations,
   serializeRagContextDocument,
   type RagRetriever,
   type RagRetrievalResult,
@@ -90,7 +92,7 @@ function createRetriever(results: RagRetrievalResult[]): RagRetriever {
 
 function createGenerationProvider(
   response: GenerationProviderResponse = {
-    answer: "وفقًا للمادة [1]، يحدد القانون ذلك.",
+    answer: "وفقًا لـ [1]، يحدد القانون ذلك.",
     metadata: {
       model: "gemma4:cloud",
       durationMs: 10,
@@ -102,6 +104,10 @@ function createGenerationProvider(
     generate: vi.fn().mockResolvedValue(response),
   };
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("createRagService", () => {
   it("serializes context documents with the same metadata used for generation", () => {
@@ -136,7 +142,7 @@ describe("createRagService", () => {
       query: "ما هو النص القانوني؟",
     });
 
-    expect(response.answer).toBe("وفقًا للمادة [1]، يحدد القانون ذلك.");
+    expect(response.answer).toBe("وفقًا لـ [1]، يحدد القانون ذلك.");
 
     expect(response.citations).toHaveLength(1);
 
@@ -318,7 +324,7 @@ describe("createRagService", () => {
     expect(JSON.stringify(response.citations)).not.toContain("999");
   });
 
-  it("throws when a citation rank disagrees with the context numbering", async () => {
+  it("drops a citation whose rank disagrees with the context numbering", async () => {
     const service = createRagService(
       createRetriever([createRetrievalResult()]),
       createGenerationProvider(),
@@ -329,8 +335,9 @@ describe("createRagService", () => {
       index === 0 ? { ...document, citationId: "[9]" } : document,
     );
 
-    expect(() => buildCitations("[1]", response.retrieved, documents)).toThrow(
-      /disagrees with context id \[9\]/,
+    expect(buildCitations("[1]", response.retrieved, documents)).toEqual([]);
+    expect(resolveCitations("[1]", response.retrieved, documents).dropped).toEqual(
+      [{ id: "[1]", rank: 1, reason: "context-mismatch", expectedId: "[9]" }],
     );
   });
 
@@ -360,5 +367,189 @@ describe("createRagService", () => {
     expect(response.citations).toMatchObject([
       { id: "[2]", rank: 2, chunkId: "chunk-2", articleNumber: "2" },
     ]);
+  });
+
+  it("uses the shared citation rule in every prompt the service can send", async () => {
+    const retriever = createRetriever([createRetrievalResult()]);
+
+    const generationProvider = createGenerationProvider();
+    const service = createRagService(retriever, generationProvider);
+
+    await service.answer({ query: "ما هي المادة الأولى؟" });
+
+    const request = vi.mocked(generationProvider.generate).mock.calls[0]?.[0];
+
+    expect(request?.system).toContain(CITATION_FORMAT_RULE);
+    expect(request?.prompt).toContain(CITATION_FORMAT_RULE);
+
+    const customProvider = createGenerationProvider();
+    const customService = createRagService(retriever, customProvider, {
+      systemPrompt: "تعليمات مخصصة من المتصل.",
+    });
+
+    await customService.answer({
+      query: "ما هي المادة الأولى؟",
+      systemInstruction: "كن موجزًا.",
+    });
+
+    const customRequest = vi.mocked(customProvider.generate).mock.calls[0]?.[0];
+
+    expect(customRequest?.system).toContain(CITATION_FORMAT_RULE);
+    expect(customRequest?.prompt).toContain(CITATION_FORMAT_RULE);
+  });
+
+  it("resolves a valid citation without logging a drop", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const service = createRagService(
+      createRetriever([createRetrievalResult()]),
+      createGenerationProvider(),
+    );
+
+    const response = await service.answer({ query: "ما هي المادة الأولى؟" });
+
+    expect(response.citations.map((citation) => citation.id)).toEqual(["[1]"]);
+    expect(response.answer).toContain("[1]");
+    expect(warn).not.toHaveBeenCalledWith(
+      "[rag] unresolved citations",
+      expect.anything(),
+    );
+  });
+
+  it("refuses and logs the live-failure answer with zero resolved citations", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    // Recovered from the stored conversation that produced this answer.
+    const question = "ما هي مدة الإخطار المطلوبة قبل إنهاء عقد العمل؟";
+
+    const service = createRagService(
+      createRetriever([
+        createRetrievalResult({
+          chunk: createChunk({ id: "chunk-1", article_number: "156" }),
+        }),
+        createRetrievalResult({
+          chunk: createChunk({ id: "chunk-2", article_number: "164" }),
+        }),
+      ]),
+      createGenerationProvider({
+        answer: "الحكم في [156] و[164] و[173] و[154] وفقًا للنصوص.",
+        metadata: { model: "gemma4", durationMs: 10 },
+      }),
+    );
+
+    const response = await service.answer({ query: question });
+
+    expect(response.answer).toBe(
+      "المعلومات المتاحة لا تكفي للإجابة بشكل موثوق.",
+    );
+    expect(response.citations).toEqual([]);
+    expect(response.citationsDegraded).toBe(true);
+    expect(response.droppedCitationCount).toBe(4);
+    expect(response.droppedCitationIds).toEqual([
+      "[156]",
+      "[164]",
+      "[173]",
+      "[154]",
+    ]);
+
+    expect(warn).toHaveBeenCalledWith("[rag] unresolved citations", {
+      question,
+      emittedDistinctCount: 4,
+      resolvedCount: 0,
+      droppedCount: 4,
+      dropped: expect.arrayContaining([
+        { id: "[156]", rank: 156, reason: "out-of-range" },
+        { id: "[164]", rank: 164, reason: "out-of-range" },
+        { id: "[173]", rank: 173, reason: "out-of-range" },
+        { id: "[154]", rank: 154, reason: "out-of-range" },
+      ]),
+    });
+  });
+
+  it("keeps the sentence intact and flags a partial drop", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const question = "ما الحكم؟";
+    const generated = "الحكم الأول [1] والحكم الثاني [2] والمرجع [9].";
+
+    const service = createRagService(
+      createRetriever([
+        createRetrievalResult({
+          chunk: createChunk({ id: "chunk-1", article_number: "1" }),
+        }),
+        createRetrievalResult({
+          chunk: createChunk({ id: "chunk-2", article_number: "2" }),
+        }),
+      ]),
+      createGenerationProvider({
+        answer: generated,
+        metadata: { model: "gemma4", durationMs: 10 },
+      }),
+    );
+
+    const response = await service.answer({ query: question });
+
+    expect(response.answer).toBe(generated);
+    expect(response.citations.map((citation) => citation.id)).toEqual([
+      "[1]",
+      "[2]",
+    ]);
+    expect(response.citationsDegraded).toBe(true);
+    expect(response.droppedCitationCount).toBe(1);
+    expect(response.droppedCitationIds).toEqual(["[9]"]);
+
+    expect(warn).toHaveBeenCalledWith(
+      "[rag] unresolved citations",
+      expect.objectContaining({
+        question,
+        emittedDistinctCount: 3,
+        resolvedCount: 2,
+        droppedCount: 1,
+      }),
+    );
+  });
+
+  it("keeps a bare article-number bracket intact even when it matches a rank", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "debug").mockImplementation(() => {});
+
+    const generated = "وفقًا للمادة [1] تكون المدة ستين يومًا.";
+
+    const service = createRagService(
+      createRetriever([createRetrievalResult()]),
+      createGenerationProvider({
+        answer: generated,
+        metadata: { model: "gemma4", durationMs: 10 },
+      }),
+    );
+
+    const response = await service.answer({ query: "ما المدة؟" });
+
+    // The article reading wins: [1] is not emitted, resolved, dropped or removed.
+    expect(response.answer).toBe(generated);
+    expect(response.citations).toEqual([]);
+    expect(response.citationsDegraded).toBe(false);
+    expect(response.droppedCitationCount).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("does not warn on an honest refusal with non-empty retrieval", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "debug").mockImplementation(() => {});
+
+    const service = createRagService(
+      createRetriever([createRetrievalResult()]),
+      createGenerationProvider({
+        answer: "المعلومات المتاحة لا تكفي للإجابة.",
+        metadata: { model: "gemma4", durationMs: 10 },
+      }),
+    );
+
+    const response = await service.answer({ query: "سؤال خارج النطاق" });
+
+    expect(response.answer).toContain("لا تكفي");
+    expect(response.citations).toEqual([]);
+    expect(response.citationsDegraded).toBe(false);
+    expect(response.droppedCitationCount).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
   });
 });
