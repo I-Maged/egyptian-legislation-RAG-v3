@@ -186,3 +186,31 @@ describe("generateAnswer", () => {
     expect(provider.generate).not.toHaveBeenCalled();
   });
 });
+
+describe("sanitizeGeneratedAnswer emphasis boundaries", () => {
+  it("keeps double-underscore identifiers intact", () => {
+    expect(sanitizeGeneratedAnswer("case__id__v2")).toBe("case__id__v2");
+  });
+
+  it("keeps double-asterisk identifiers intact", () => {
+    expect(sanitizeGeneratedAnswer("case**id**v2")).toBe("case**id**v2");
+  });
+
+  it("strips standalone double underscores", () => {
+    expect(sanitizeGeneratedAnswer("__bold__")).toBe("bold");
+  });
+
+  it("strips standalone double asterisks", () => {
+    expect(sanitizeGeneratedAnswer("**bold**")).toBe("bold");
+  });
+
+  it("keeps a single underscore inside a word intact", () => {
+    expect(sanitizeGeneratedAnswer("snake_case")).toBe("snake_case");
+  });
+
+  it("leaves ordinary Arabic text unchanged", () => {
+    const text = "يحدد القانون نطاق تطبيقه.";
+
+    expect(sanitizeGeneratedAnswer(text)).toBe(text);
+  });
+});

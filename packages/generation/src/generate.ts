@@ -6,14 +6,23 @@ import type { GenerationRequest, GenerationResponse } from "./types";
 function stripMarkdownEmphasis(text: string): string {
   return text
     .replace(/\*\*\*([^\n]+?)\*\*\*/g, "$1")
-    .replace(/\*\*([^\n]+?)\*\*/g, "$1")
-    .replace(/__([^\n]+?)__/g, "$1")
-    .replace(/(?<!\*)\*(\S(?:[^\n*]*?\S)?)\*(?!\*)/g, "$1")
+    .replace(
+      /(^|[^\p{L}\p{N}\p{M}_])\*\*(\S(?:[^\n*]*?\S)?)\*\*(?=[^\p{L}\p{N}\p{M}_]|$)/gu,
+      "$1$2",
+    )
+    .replace(
+      /(^|[^\p{L}\p{N}\p{M}_])__(\S(?:[^\n_]*?\S)?)__(?=[^\p{L}\p{N}\p{M}_]|$)/gu,
+      "$1$2",
+    )
+    .replace(
+      /(^|[^\p{L}\p{N}\p{M}_*])\*(\S(?:[^\n*]*?\S)?)\*(?=[^\p{L}\p{N}\p{M}_*]|$)/gu,
+      "$1$2",
+    )
     .replace(
       /(^|[^\p{L}\p{N}\p{M}_])_(\S(?:[^\n_]*?\S)?)_(?=[^\p{L}\p{N}\p{M}_]|$)/gu,
       "$1$2",
     )
-    .replace(/\*\*/g, "");
+    .replace(/(^|[^\p{L}\p{N}\p{M}_])\*\*(?=[^\p{L}\p{N}\p{M}_]|$)/gu, "$1");
 }
 
 export function sanitizeGeneratedAnswer(answer: string): string {
