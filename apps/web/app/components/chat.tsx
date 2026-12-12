@@ -28,16 +28,18 @@ import { FeedbackControls } from "./feedback-controls";
 import { MessageContent } from "./chat-message-content";
 import { useNavbarAction, useNavbarSecondaryToggle } from "./navbar";
 
-/** Names the exact markers the server could not tie to a source. */
+/** Names the exact markers the server could not tie to a source, or flags a total drop. */
 function DegradedNotice({ message }: { message: Message }) {
   if (!message.citationsDegraded && !(message.droppedCitationCount ?? 0)) {
     return null;
   }
 
+  const totalDrop = (message.citations?.length ?? 0) === 0;
   const ids = message.droppedCitationIds ?? [];
 
-  const text =
-    ids.length === 0
+  const text = totalDrop
+    ? "تعذّر التحقق من مصادر الإجابة"
+    : ids.length === 0
       ? "لم يتم التحقق من بعض المصادر؛ الاستشهادات المعروضة غير مكتملة."
       : ids.length === 1
         ? `لم يتم التحقق من المصدر ${ids[0]}؛ لا يوجد مرجع موثوق يقابله.`

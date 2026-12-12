@@ -101,6 +101,32 @@ describe("generateAnswer", () => {
     ).toBe("النص القانوني ينص على الحكم المذكور [1].");
   });
 
+  it("strips markdown emphasis from the returned answer without altering Arabic text", async () => {
+    const rawSentence =
+      "إذا أنهى صاحب العمل **العقد غير محدد المدة** لسبب غير مشروع، كان للعامل الحق في تعويض [1].";
+    const expectedSentence =
+      "إذا أنهى صاحب العمل العقد غير محدد المدة لسبب غير مشروع، كان للعامل الحق في تعويض [1].";
+
+    const provider: GenerationProvider = {
+      model: "test-model",
+      generate: vi.fn().mockResolvedValue({
+        answer: rawSentence,
+        metadata: { model: "test-model", durationMs: 10 },
+      }),
+    };
+
+    const result = await generateAnswer(provider, {
+      query: "ما حكم إنهاء العقد غير محدد المدة؟",
+      chunks: [createChunk()],
+    });
+
+    expect(result.answer).not.toContain("**");
+    expect(result.answer).toBe(expectedSentence);
+    expect(
+      sanitizeGeneratedAnswer("* **العقد غير محدد المدة**: *تسرى* أحكام __القانون__ [1]."),
+    ).toBe("* العقد غير محدد المدة: تسرى أحكام القانون [1].");
+  });
+
   it("passes generation configuration to the provider", async () => {
     const provider: GenerationProvider = {
       model: "test-model",
@@ -158,5 +184,33 @@ describe("generateAnswer", () => {
     ).rejects.toThrow("Generation requires at least one retrieved chunk.");
 
     expect(provider.generate).not.toHaveBeenCalled();
+  });
+});
+
+describe("sanitizeGeneratedAnswer emphasis boundaries", () => {
+  it("keeps double-underscore identifiers intact", () => {
+    expect(sanitizeGeneratedAnswer("case__id__v2")).toBe("case__id__v2");
+  });
+
+  it("keeps double-asterisk identifiers intact", () => {
+    expect(sanitizeGeneratedAnswer("case**id**v2")).toBe("case**id**v2");
+  });
+
+  it("strips standalone double underscores", () => {
+    expect(sanitizeGeneratedAnswer("__bold__")).toBe("bold");
+  });
+
+  it("strips standalone double asterisks", () => {
+    expect(sanitizeGeneratedAnswer("**bold**")).toBe("bold");
+  });
+
+  it("keeps a single underscore inside a word intact", () => {
+    expect(sanitizeGeneratedAnswer("snake_case")).toBe("snake_case");
+  });
+
+  it("leaves ordinary Arabic text unchanged", () => {
+    const text = "يحدد القانون نطاق تطبيقه.";
+
+    expect(sanitizeGeneratedAnswer(text)).toBe(text);
   });
 });

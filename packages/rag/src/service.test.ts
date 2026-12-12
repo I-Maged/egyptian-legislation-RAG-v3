@@ -508,9 +508,9 @@ describe("createRagService", () => {
     );
   });
 
-  it("keeps a bare article-number bracket intact even when it matches a rank", async () => {
+  it("keeps a bare article-number bracket intact and warns when it falls in retrieval range", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(console, "debug").mockImplementation(() => {});
+    const debug = vi.spyOn(console, "debug").mockImplementation(() => {});
 
     const generated = "وفقًا للمادة [1] تكون المدة ستين يومًا.";
 
@@ -529,7 +529,57 @@ describe("createRagService", () => {
     expect(response.citations).toEqual([]);
     expect(response.citationsDegraded).toBe(false);
     expect(response.droppedCitationCount).toBe(0);
+    expect(warn).toHaveBeenCalledWith("[rag] ambiguous article bracket", {
+      question: "ما المدة؟",
+      suppressed: ["[1]"],
+      retrievedCount: 1,
+      articleBracketCount: 1,
+    });
+    expect(debug).toHaveBeenCalledWith("[rag] no citation markers", {
+      question: "ما المدة؟",
+      emittedDistinctCount: 0,
+      resolvedCount: 0,
+      droppedCount: 0,
+      articleBracketCount: 1,
+    });
+  });
+
+  it("does not warn when a suppressed article-number bracket is outside retrieval range", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const debug = vi.spyOn(console, "debug").mockImplementation(() => {});
+
+    const generated = "وفقًا للمادة [241] تكون المدة ستين يومًا.";
+
+    const service = createRagService(
+      createRetriever([createRetrievalResult()]),
+      createGenerationProvider({
+        answer: generated,
+        metadata: { model: "gemma4", durationMs: 10 },
+      }),
+    );
+
+    const response = await service.answer({ query: "ما المدة؟" });
+
+    expect(response.answer).toBe(generated);
+    expect(response.citations).toEqual([]);
+    expect(response.citationsDegraded).toBe(false);
+    expect(response.droppedCitationCount).toBe(0);
     expect(warn).not.toHaveBeenCalled();
+    expect(debug).toHaveBeenCalledWith("[rag] no citation markers", {
+      question: "ما المدة؟",
+      emittedDistinctCount: 0,
+      resolvedCount: 0,
+      droppedCount: 0,
+      articleBracketCount: 1,
+    });
+
+    const resolved = resolveCitations(
+      generated,
+      response.retrieved,
+      response.context.documents,
+    );
+    expect(resolved.articleBracketCount).toBe(1);
+    expect(resolved.ambiguousArticleBrackets).toEqual([]);
   });
 
   it("does not warn on an honest refusal with non-empty retrieval", async () => {

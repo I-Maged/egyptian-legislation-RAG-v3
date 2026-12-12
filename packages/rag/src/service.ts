@@ -158,6 +158,10 @@ export interface CitationResolution {
   dropped: DroppedCitation[];
   /** Number of distinct markers the model wrote in the answer. */
   emitted: number;
+  /** Number of bracketed numbers suppressed as article references. */
+  articleBracketCount: number;
+  /** Suppressed article-bracket ids whose number falls within `1..retrieved.length`. */
+  ambiguousArticleBrackets: string[];
 }
 
 /**
@@ -172,11 +176,27 @@ export function resolveCitations(
 ): CitationResolution {
   // Article numbers in brackets (after المادة/مادة/رقم) are not markers at
   // all: they are neither emitted nor dropped, and stay in the answer.
+  const allMatches = matchCitations(answer);
+  const articleBrackets = allMatches.filter((match) =>
+    isArticleNumberBracket(answer, match),
+  );
   const emittedIds = new Set(
-    matchCitations(answer)
+    allMatches
       .filter((match) => !isArticleNumberBracket(answer, match))
       .map((match) => match.id),
   );
+  const ambiguousArticleBrackets = [
+    ...new Set(
+      articleBrackets
+        .filter(
+          (match) =>
+            Number.isInteger(match.rank) &&
+            match.rank >= 1 &&
+            match.rank <= retrieved.length,
+        )
+        .map((match) => match.id),
+    ),
+  ];
   const citations: RagCitation[] = [];
   const dropped: DroppedCitation[] = [];
 
@@ -238,7 +258,13 @@ export function resolveCitations(
     });
   }
 
-  return { citations, dropped, emitted: emittedIds.size };
+  return {
+    citations,
+    dropped,
+    emitted: emittedIds.size,
+    articleBracketCount: articleBrackets.length,
+    ambiguousArticleBrackets,
+  };
 }
 
 /** Convenience wrapper for callers that only need the resolved citations. */
@@ -362,6 +388,15 @@ export class RagService {
         ? "المعلومات المتاحة لا تكفي للإجابة بشكل موثوق."
         : sanitized;
 
+    if (resolution.ambiguousArticleBrackets.length > 0) {
+      console.warn("[rag] ambiguous article bracket", {
+        question: query,
+        suppressed: resolution.ambiguousArticleBrackets,
+        retrievedCount: retrieved.length,
+        articleBracketCount: resolution.articleBracketCount,
+      });
+    }
+
     if (droppedCount > 0) {
       console.warn("[rag] unresolved citations", {
         question: query,
@@ -377,6 +412,7 @@ export class RagService {
         emittedDistinctCount: 0,
         resolvedCount: 0,
         droppedCount: 0,
+        articleBracketCount: resolution.articleBracketCount,
       });
     }
 

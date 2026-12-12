@@ -11,11 +11,11 @@ function getSecret(): string {
     return secret;
   }
 
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("AUTH_SECRET is required in production.");
+  if (process.env.NODE_ENV === "development") {
+    return "insecure-dev-secret";
   }
 
-  return "insecure-dev-secret";
+  throw new Error("AUTH_SECRET is required outside development.");
 }
 
 function sign(data: string): string {
