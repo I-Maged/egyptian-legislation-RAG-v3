@@ -74,10 +74,16 @@ const citation = {
 function mockResponse(overrides: Partial<{
   answer: string;
   citations: typeof citation[];
+  citationsDegraded: boolean;
+  droppedCitationCount: number;
+  droppedCitationIds: string[];
 }> = {}) {
   mockedSendChatMessage.mockResolvedValue({
-    answer: overrides.answer ?? "وفقًا للمادة [1]، يحدد القانون ذلك.",
+    answer: overrides.answer ?? "وفقًا لـ [1]، يحدد القانون ذلك.",
     citations: overrides.citations ?? [citation],
+    citationsDegraded: overrides.citationsDegraded ?? false,
+    droppedCitationCount: overrides.droppedCitationCount ?? 0,
+    droppedCitationIds: overrides.droppedCitationIds ?? [],
     generation: { model: "test-model", durationMs: 10 },
   });
 }
@@ -272,7 +278,7 @@ describe("Chat citation modal", () => {
   });
 
   it("badges Arabic-Indic citation digits as [1]", async () => {
-    mockResponse({ answer: "الحكم في المادة [١]." });
+    mockResponse({ answer: "الحكم في [١]." });
 
     render(<Chat />);
     await askQuestion("سؤال");
@@ -522,6 +528,75 @@ describe("Chat conversation history", () => {
       "[chat-recovery] matched by recency fallback",
       { conversationId: "conv-recovered" },
     );
+
+    info.mockRestore();
+  });
+
+  it("names the unverified marker in a degraded fresh answer", async () => {
+    mockResponse({
+      answer: "الحكم الأول [1] والمرجع [9].",
+      citations: [citation],
+      citationsDegraded: true,
+      droppedCitationCount: 1,
+      droppedCitationIds: ["[9]"],
+    });
+
+    render(<Chat />);
+    await askQuestion("ما الحكم؟");
+
+    const notice = await screen.findByRole("status");
+
+    expect(notice).toHaveTextContent("لم يتم التحقق من المصدر [9]");
+    expect(document.querySelector(".sources")).toBeInTheDocument();
+  });
+
+  it("keeps naming the unverified marker after a reloaded recovery", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const query = "سؤال مستعاد فيه تنبيه الاستشهاد";
+    const now = new Date(Date.now() + 10_000).toISOString();
+
+    mockedFetchConversations.mockResolvedValue([
+      {
+        id: "conv-degraded",
+        title: "محادثة فيها استشهاد غير موثق",
+        messageCount: 2,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ]);
+    mockedFetchConversation.mockResolvedValue({
+      id: "conv-degraded",
+      title: "محادثة فيها استشهاد غير موثق",
+      messages: [
+        {
+          id: "msg-1",
+          role: "USER" as const,
+          content: query,
+          createdAt: now,
+        },
+        {
+          id: "msg-2",
+          role: "ASSISTANT" as const,
+          content: "إجابة محفوظة [1] والمرجع [9].",
+          createdAt: now,
+          citations: [citation],
+          citationsDegraded: true,
+          droppedCitationCount: 1,
+          droppedCitationIds: ["[9]"],
+        },
+      ],
+    });
+    mockedSendChatMessage.mockRejectedValue(
+      new ChatRequestError(504, "Failed to get an answer."),
+    );
+
+    renderWithHistory();
+    await askQuestion(query);
+
+    const notice = await screen.findByRole("status");
+
+    expect(notice).toHaveTextContent("لم يتم التحقق من المصدر [9]");
+    expect(document.querySelector(".sources")).toHaveTextContent("المادة 35");
 
     info.mockRestore();
   });

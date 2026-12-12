@@ -1,4 +1,7 @@
-import { matchCitations } from "@egyptian-law/core/citations";
+import {
+  isArticleNumberBracket,
+  matchCitations,
+} from "@egyptian-law/core/citations";
 import type { GenerationProvider } from "@egyptian-law/generation";
 import { sanitizeGeneratedAnswer } from "@egyptian-law/generation";
 
@@ -167,7 +170,13 @@ export function resolveCitations(
   retrieved: RagRetrievalResult[],
   contextDocuments: RagContextDocument[],
 ): CitationResolution {
-  const emittedIds = new Set(matchCitations(answer).map((match) => match.id));
+  // Article numbers in brackets (after المادة/مادة/رقم) are not markers at
+  // all: they are neither emitted nor dropped, and stay in the answer.
+  const emittedIds = new Set(
+    matchCitations(answer)
+      .filter((match) => !isArticleNumberBracket(answer, match))
+      .map((match) => match.id),
+  );
   const citations: RagCitation[] = [];
   const dropped: DroppedCitation[] = [];
 
@@ -232,32 +241,6 @@ export function resolveCitations(
   return { citations, dropped, emitted: emittedIds.size };
 }
 
-/**
- * Strip markers that did not resolve to a source. Leaving them in the answer
- * would give the reader a bracket with no badge and no source card beside it.
- */
-export function stripUnresolvedCitations(
-  answer: string,
-  citations: RagCitation[],
-): string {
-  const resolvedIds = new Set(citations.map((citation) => citation.id));
-  let kept = "";
-  let cursor = 0;
-
-  for (const match of matchCitations(answer)) {
-    if (resolvedIds.has(match.id)) {
-      continue;
-    }
-
-    kept += answer.slice(cursor, match.index);
-    cursor = match.index + match.raw.length;
-  }
-
-  kept += answer.slice(cursor);
-
-  return kept.replace(/[^\S\r\n]{2,}/g, " ").trim();
-}
-
 /** Convenience wrapper for callers that only need the resolved citations. */
 export function buildCitations(
   answer: string,
@@ -308,6 +291,9 @@ export class RagService {
       return {
         answer: "المعلومات المتاحة لا تكفي للإجابة بشكل موثوق.",
         citations: [],
+        citationsDegraded: false,
+        droppedCitationCount: 0,
+        droppedCitationIds: [],
         retrieved: [],
         context: {
           documents: [],
@@ -366,22 +352,31 @@ export class RagService {
 
     const resolution = resolveCitations(sanitized, retrieved, context.documents);
 
-    const answer =
-      stripUnresolvedCitations(sanitized, resolution.citations) ||
-      "المعلومات المتاحة لا تكفي للإجابة بشكل موثوق.";
+    const droppedCount = resolution.dropped.length;
 
-    // Nothing about a dropped marker is silent any more: a partial drop and a
-    // total drop are both reported with the question and the three counts.
-    if (
-      resolution.dropped.length > 0 ||
-      (retrieved.length > 0 && resolution.citations.length === 0)
-    ) {
+    // A confident answer with no verifiable sources is worse than a refusal.
+    // Partial drops keep the sentence exactly as generated; the degraded flag
+    // and dropped ids explain the unverified marker in the UI.
+    const answer =
+      droppedCount > 0 && resolution.citations.length === 0
+        ? "المعلومات المتاحة لا تكفي للإجابة بشكل موثوق."
+        : sanitized;
+
+    if (droppedCount > 0) {
       console.warn("[rag] unresolved citations", {
         question: query,
-        emittedCount: resolution.emitted,
+        emittedDistinctCount: resolution.emitted,
         resolvedCount: resolution.citations.length,
-        droppedCount: resolution.dropped.length,
+        droppedCount,
         dropped: resolution.dropped,
+      });
+    } else if (resolution.emitted === 0) {
+      // An honest refusal (no markers at all) is not a citation failure.
+      console.debug("[rag] no citation markers", {
+        question: query,
+        emittedDistinctCount: 0,
+        resolvedCount: 0,
+        droppedCount: 0,
       });
     }
 
@@ -389,6 +384,12 @@ export class RagService {
       answer,
 
       citations: resolution.citations,
+
+      citationsDegraded: droppedCount > 0,
+
+      droppedCitationCount: droppedCount,
+
+      droppedCitationIds: resolution.dropped.map((item) => item.id),
 
       retrieved,
 

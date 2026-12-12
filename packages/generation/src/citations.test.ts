@@ -109,6 +109,26 @@ describe("citations", () => {
     expect(JSON.stringify(result)).not.toContain("999");
   });
 
+  it("resolves the exact live annotated marker [2، المادة 97] to source 2", () => {
+    const answer = "تسري أحكام القانون على هذا النمط [2، المادة 97].";
+    const chunks = [
+      createChunk("chunk-1", "96"),
+      createChunk("chunk-2", "97"),
+    ];
+
+    expect(extractCitationIds(answer)).toEqual(["[2]"]);
+
+    const result = buildCitations(answer, chunks);
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      citationId: "[2]",
+      chunkId: "chunk-2",
+      articleNumber: "97",
+    });
+    expect(JSON.stringify(result)).not.toContain("chunk-1");
+  });
+
   it("resolves Arabic-Indic digits", () => {
     const result = buildCitations("الحكم في المادة [١].", [
       createChunk("chunk-1", "54"),

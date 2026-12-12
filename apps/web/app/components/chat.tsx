@@ -28,6 +28,28 @@ import { FeedbackControls } from "./feedback-controls";
 import { MessageContent } from "./chat-message-content";
 import { useNavbarAction, useNavbarSecondaryToggle } from "./navbar";
 
+/** Names the exact markers the server could not tie to a source. */
+function DegradedNotice({ message }: { message: Message }) {
+  if (!message.citationsDegraded && !(message.droppedCitationCount ?? 0)) {
+    return null;
+  }
+
+  const ids = message.droppedCitationIds ?? [];
+
+  const text =
+    ids.length === 0
+      ? "لم يتم التحقق من بعض المصادر؛ الاستشهادات المعروضة غير مكتملة."
+      : ids.length === 1
+        ? `لم يتم التحقق من المصدر ${ids[0]}؛ لا يوجد مرجع موثوق يقابله.`
+        : `لم يتم التحقق من المصادر ${ids.join("، ")}؛ لا توجد مراجع موثوقة تقابلها.`;
+
+  return (
+    <p className="sources-degraded" role="status">
+      {text}
+    </p>
+  );
+}
+
 function toLocalMessages(messages: ConversationMessage[]): Message[] {
   return messages.map((message) => ({
     id: message.id,
@@ -38,6 +60,9 @@ function toLocalMessages(messages: ConversationMessage[]): Message[] {
       ? {
           feedback: message.myFeedback ?? null,
           ...(message.citations ? { citations: message.citations } : {}),
+          citationsDegraded: message.citationsDegraded ?? false,
+          droppedCitationCount: message.droppedCitationCount ?? 0,
+          droppedCitationIds: message.droppedCitationIds ?? [],
         }
       : {}),
   }));
@@ -273,6 +298,9 @@ export default function Chat() {
           role: "assistant",
           content: payload.answer,
           citations: payload.citations,
+          citationsDegraded: payload.citationsDegraded ?? false,
+          droppedCitationCount: payload.droppedCitationCount ?? 0,
+          droppedCitationIds: payload.droppedCitationIds ?? [],
           persistedId: payload.messageId ?? undefined,
           feedback: null,
         },
@@ -423,6 +451,7 @@ export default function Chat() {
                       }
                     />
                   )}
+                  <DegradedNotice message={message} />
                   {message.citations && message.citations.length > 0 && (
                     <div className="sources">
                       <div className="sources-title">المصادر</div>

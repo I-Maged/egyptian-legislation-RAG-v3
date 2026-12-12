@@ -27,6 +27,10 @@ export interface ChatResponse {
 
   citations: ChatCitation[];
 
+  citationsDegraded?: boolean;
+  droppedCitationCount?: number;
+  droppedCitationIds?: string[];
+
   generation: {
     model: string;
     durationMs: number;
@@ -151,6 +155,9 @@ export interface ConversationMessage {
   myFeedback?: FeedbackTypeValue | null;
 
   citations?: ChatCitation[];
+  citationsDegraded?: boolean;
+  droppedCitationCount?: number;
+  droppedCitationIds?: string[];
 }
 
 export interface ConversationDetail {

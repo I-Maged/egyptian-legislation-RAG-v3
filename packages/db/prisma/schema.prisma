@@ -150,9 +150,15 @@ model RagRun {
   messageId String @unique @map("message_id")
 
   model            String
-  retrievalTimeMs  Int?    @map("retrieval_time_ms")
-  generationTimeMs Int?    @map("generation_time_ms")
-  totalTimeMs      Int?    @map("total_time_ms")
+  retrievalTimeMs  Int?      @map("retrieval_time_ms")
+  generationTimeMs Int?      @map("generation_time_ms")
+  totalTimeMs      Int?      @map("total_time_ms")
+
+  // Degraded citation state is persisted so a recovered conversation shows
+  // the same warning as the fresh answer.
+  citationsDegraded    Boolean   @default(false) @map("citations_degraded")
+  droppedCitationCount Int       @default(0) @map("dropped_citation_count")
+  droppedCitationIds   String[]  @default([]) @map("dropped_citation_ids")
 
   createdAt DateTime @default(now()) @map("created_at")
 

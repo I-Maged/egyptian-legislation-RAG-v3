@@ -16,6 +16,10 @@ export function extractCitationIds(answer: string): string[] {
   return [...citationIds];
 }
 
+/**
+ * The annotation suffix is tolerated for badge recovery only; it is never
+ * trusted as metadata and the model is not chased any further to correct it.
+ */
 export function buildCitations(
   answer: string,
   chunks: LawChunk[],
