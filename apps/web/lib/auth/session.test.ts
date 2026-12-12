@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createSessionToken,
@@ -10,6 +10,14 @@ const futureExp = Math.floor(Date.now() / 1000) + 60;
 const pastExp = Math.floor(Date.now() / 1000) - 60;
 
 describe("createSessionToken / decodeSessionToken", () => {
+  beforeEach(() => {
+    vi.stubEnv("AUTH_SECRET", "test-session-secret");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("round-trips userId and role", () => {
     const token = createSessionToken("user-1", "ADMIN");
     const payload = decodeSessionToken(token);
@@ -66,5 +74,33 @@ describe("createSessionToken / decodeSessionToken", () => {
     });
 
     expect(decodeSessionToken(badRole)).toBeNull();
+  });
+});
+
+describe("AUTH_SECRET fallback", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("allows the fallback only when NODE_ENV is development", () => {
+    vi.stubEnv("AUTH_SECRET", "");
+    vi.stubEnv("NODE_ENV", "development");
+
+    const token = createSessionToken("user-1", "USER");
+    expect(decodeSessionToken(token)?.userId).toBe("user-1");
+  });
+
+  it("throws naming AUTH_SECRET when NODE_ENV is production", () => {
+    vi.stubEnv("AUTH_SECRET", "");
+    vi.stubEnv("NODE_ENV", "production");
+
+    expect(() => createSessionToken("user-1", "USER")).toThrow(/AUTH_SECRET/);
+  });
+
+  it("throws naming AUTH_SECRET for other non-development NODE_ENV values", () => {
+    vi.stubEnv("AUTH_SECRET", "");
+    vi.stubEnv("NODE_ENV", "staging");
+
+    expect(() => createSessionToken("user-1", "USER")).toThrow(/AUTH_SECRET/);
   });
 });

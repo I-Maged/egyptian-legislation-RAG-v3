@@ -550,6 +550,24 @@ describe("Chat conversation history", () => {
     expect(document.querySelector(".sources")).toBeInTheDocument();
   });
 
+  it("shows the total-drop notice without naming missing markers", async () => {
+    mockResponse({
+      answer: "المعلومات المتاحة لا تكفي للإجابة بشكل موثوق.",
+      citations: [],
+      citationsDegraded: true,
+      droppedCitationCount: 1,
+      droppedCitationIds: ["[9]"],
+    });
+
+    render(<Chat />);
+    await askQuestion("ما الحكم؟");
+
+    const notice = await screen.findByRole("status");
+
+    expect(notice).toHaveTextContent("تعذّر التحقق من مصادر الإجابة");
+    expect(notice).not.toHaveTextContent("[9]");
+  });
+
   it("keeps naming the unverified marker after a reloaded recovery", async () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     const query = "سؤال مستعاد فيه تنبيه الاستشهاد";

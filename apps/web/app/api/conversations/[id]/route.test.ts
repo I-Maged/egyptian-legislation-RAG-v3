@@ -113,6 +113,9 @@ describe("GET /api/conversations/[id]", () => {
             retrievalTimeMs: null,
             generationTimeMs: null,
             totalTimeMs: null,
+            citationsDegraded: true,
+            droppedCitationCount: 1,
+            droppedCitationIds: ["[9]"],
             createdAt: new Date(),
             citations: [
               {
@@ -202,7 +205,12 @@ describe("GET /api/conversations/[id]", () => {
 
     const data = (await response.json()) as {
       conversation: {
-        messages: Array<{ citations?: Array<Record<string, unknown>> }>;
+        messages: Array<{
+          citations?: Array<Record<string, unknown>>;
+          citationsDegraded?: boolean;
+          droppedCitationCount?: number;
+          droppedCitationIds?: string[];
+        }>;
       };
     };
 
@@ -221,6 +229,9 @@ describe("GET /api/conversations/[id]", () => {
         pageEnd: 11,
       },
     ]);
+    expect(data.conversation.messages[1]?.citationsDegraded).toBe(true);
+    expect(data.conversation.messages[1]?.droppedCitationCount).toBe(1);
+    expect(data.conversation.messages[1]?.droppedCitationIds).toEqual(["[9]"]);
   });
 });
 
