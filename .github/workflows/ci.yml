@@ -46,6 +46,11 @@ jobs:
       - name: Install the locked dependency tree
         run: npm ci
 
+      # The generated client is gitignored and npm ci has no prepare hook, so
+      # a fresh checkout needs it before anything imports @egyptian-law/db.
+      - name: Prove the Prisma client generates from the committed schema
+        run: npm run prisma:generate --workspace @egyptian-law/db
+
       # Prisma config is discovered from packages/db, not the repo root.
       - name: Prove a clean database is fully migrated
         working-directory: packages/db
