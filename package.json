@@ -3,6 +3,9 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -13,6 +16,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "recover": "npm run build && node dist/index.js",
     "test": "vitest",
+    "test:db": "vitest run packages/db/src/connection.test.ts packages/db/src/repositories/bm25.repository.test.ts packages/db/src/repositories/vector.repository.test.ts packages/db/src/repositories/hybrid.repository.test.ts packages/db/src/repositories/conversation.repository.test.ts",
     "ragas:dataset": "tsx packages/evaluation/src/ragas/export.ts",
     "ragas:evaluate": "python evaluation/ragas/run.py",
     "ragas:diagnose-faithfulness": "python evaluation/ragas/faithfulness-diagnostic.py",

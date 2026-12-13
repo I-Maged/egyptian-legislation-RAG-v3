@@ -1,0 +1,63 @@
+# Purpose: this is the future home of the eight model-gated suites (the three
+# RAG real smokes and five benchmarks) once a model is available in CI. Until
+# then it is the nightly clean-database proof: migrate from scratch, load the
+# corpus, and run the DB-backed suites that need no model. Do not delete this
+# as a duplicate of ci.yml — check runs on every push, this proves the nightly
+# from-empty-database path and is the place the gated suites will be added.
+
+name: Integration
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.0-pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: egyptian_law_rag_v3
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d egyptian_law_rag_v3"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/egyptian_law_rag_v3?schema=public'
+
+    steps:
+      - name: Check out the exact commit
+        uses: actions/checkout@v4
+
+      - name: Set up the declared Node toolchain and npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install the locked dependency tree
+        run: npm ci
+
+      # Prisma config is discovered from packages/db, not the repo root.
+      - name: Prove a clean database is fully migrated
+        working-directory: packages/db
+        run: npm exec -- prisma migrate deploy --schema ./prisma/schema.prisma
+
+      - name: Prove the corpus loads into the empty database
+        run: npm run reindex:db --workspace @egyptian-law/ingestion
+
+      # Exactly the five DB-backed suites that need no model. The eight gated
+      # suites are excluded: they embed their query through Ollama. No Ollama
+      # service is started here.
+      - name: Prove model-free database retrieval works
+        run: npm run test:db

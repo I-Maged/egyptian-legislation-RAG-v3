@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# A new push to the same branch supersedes the previous run; keep only the
+# newest result for that ref.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.0-pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: egyptian_law_rag_v3
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d egyptian_law_rag_v3"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/egyptian_law_rag_v3?schema=public'
+
+    steps:
+      - name: Check out the exact commit
+        uses: actions/checkout@v4
+
+      - name: Set up the declared Node toolchain and npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install the locked dependency tree
+        run: npm ci
+
+      # Prisma config is discovered from packages/db, not the repo root.
+      - name: Prove a clean database is fully migrated
+        working-directory: packages/db
+        run: npm exec -- prisma migrate deploy --schema ./prisma/schema.prisma
+
+      - name: Prove the corpus loads into the empty database
+        run: npm run reindex:db --workspace @egyptian-law/ingestion
+
+      - name: Prove the source type-checks
+        run: npm run typecheck
+
+      # The eight model-gated suites skip themselves here by design. Never
+      # invoke vitest directly: the npm scripts are the only path that keeps
+      # those gates intact.
+      - name: Run the fast suite with gated suites skipped
+        run: npm test
+
+      - name: Prove the build needs no live database
+        env:
+          DATABASE_URL: 'postgresql://placeholder:placeholder@localhost:5432/placeholder?schema=public'
+        run: npm run build

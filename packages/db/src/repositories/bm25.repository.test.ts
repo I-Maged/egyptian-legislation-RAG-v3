@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { prisma } from "../client";
 import { searchBm25 } from "./bm25.repository";
 
 describe("BM25 repository", () => {
@@ -27,10 +28,20 @@ describe("BM25 repository", () => {
   });
 
   it("filters by law document", async () => {
+    // Derive the id from the corpus instead of pinning a legacy dump id: a
+    // clean `reindex:db` generates fresh document ids, so a literal would
+    // silently stop exercising the filter (or fail) on a new database.
+    const [document] = await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "law_documents"
+      WHERE "law_name" = 'labour_law'
+      LIMIT 1
+    `;
+
     const results = await searchBm25({
       query: "فترة الاختبار",
       topK: 10,
-      lawDocumentId: "lawdoc_f1fd6f6338643087",
+      lawDocumentId: document!.id,
     });
 
     expect(results.length).toBeGreaterThan(0);
