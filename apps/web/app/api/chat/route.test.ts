@@ -18,7 +18,20 @@ vi.mock("@egyptian-law/rag", () => ({
   getRagService: vi.fn(),
 }));
 
+vi.mock("@/lib/rate-limit", () => ({
+  enforceRateLimit: vi.fn(),
+  RATE_LIMIT_MESSAGE: "Too many requests — please wait a moment.",
+  RATE_LIMIT_CONFIG_ERROR:
+    "Service unavailable: rate limiting is misconfigured (no trusted client IP source).",
+}));
+
 import { getCurrentUser } from "@/lib/auth/session";
+
+import {
+  enforceRateLimit,
+  RATE_LIMIT_CONFIG_ERROR,
+  RATE_LIMIT_MESSAGE,
+} from "@/lib/rate-limit";
 import {
   appendMessage,
   createConversation,
@@ -33,6 +46,7 @@ const mockedGetConversationForUser = vi.mocked(getConversationForUser);
 const mockedGetConversationOwnership = vi.mocked(getConversationOwnership);
 const mockedAppendMessage = vi.mocked(appendMessage);
 const mockedGetRagService = vi.mocked(getRagService);
+const mockedEnforceRateLimit = vi.mocked(enforceRateLimit);
 
 const user = { id: "user-1", email: "u@example.com", name: null, role: "USER" as const };
 
@@ -72,6 +86,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 
   mockedGetCurrentUser.mockResolvedValue(user);
+  mockedEnforceRateLimit.mockResolvedValue({ ok: true });
   mockedAppendMessage.mockImplementation(async (input) => ({
     id: `msg-${mockedAppendMessage.mock.calls.length}`,
     conversationId: input.conversationId,
@@ -90,6 +105,53 @@ describe("POST /api/chat", () => {
 
     expect(response.status).toBe(401);
     expect(mockedGetRagService).not.toHaveBeenCalled();
+  });
+
+  it("returns a bare 429 before any write or generation when over the limit", async () => {
+    mockedEnforceRateLimit.mockResolvedValue({
+      ok: false,
+      error: RATE_LIMIT_MESSAGE,
+      status: 429,
+    });
+
+    const response = await POST(makeRequest({ query: "سؤال" }));
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: RATE_LIMIT_MESSAGE });
+    expect(mockedCreateConversation).not.toHaveBeenCalled();
+    expect(mockedAppendMessage).not.toHaveBeenCalled();
+    expect(mockedGetRagService).not.toHaveBeenCalled();
+  });
+
+  it("returns the configuration error distinctly from a throttle", async () => {
+    mockedGetCurrentUser.mockResolvedValue(null);
+    mockedEnforceRateLimit.mockResolvedValue({
+      ok: false,
+      error: RATE_LIMIT_CONFIG_ERROR,
+      status: 503,
+    });
+
+    const response = await POST(makeRequest({ query: "سؤال" }));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: RATE_LIMIT_CONFIG_ERROR });
+    expect(mockedGetRagService).not.toHaveBeenCalled();
+  });
+
+  it("uses a per-user budget for signed-in callers and per-IP for anonymous", async () => {
+    mockAnswer();
+    mockedCreateConversation.mockResolvedValue(conversation);
+
+    await POST(makeRequest({ query: "سؤال" }));
+
+    expect(mockedEnforceRateLimit).toHaveBeenCalledWith("chatUser", "user-1");
+
+    mockedGetCurrentUser.mockResolvedValue(null);
+
+    const response = await POST(makeRequest({ query: "سؤال" }));
+
+    expect(response.status).toBe(401);
+    expect(mockedEnforceRateLimit).toHaveBeenCalledWith("chatIp", undefined);
   });
 
   it("returns 400 for an empty query", async () => {

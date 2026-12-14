@@ -12,6 +12,7 @@ import {
 
 import { deriveChatTitle } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -33,6 +34,22 @@ function buildCitationRecords(response: RagResponse) {
 export async function POST(request: Request) {
   try {
     const user = await getCurrentUser();
+
+    // Generation is the costly operation: throttle before any conversation or
+    // message write and before the RAG service is called. Signed-in callers get
+    // a per-user budget; everyone else gets a per-IP budget and still falls
+    // through to the existing 401.
+    const limited = await enforceRateLimit(
+      user ? "chatUser" : "chatIp",
+      user?.id,
+    );
+
+    if (!limited.ok) {
+      return NextResponse.json(
+        { error: limited.error },
+        { status: limited.status },
+      );
+    }
 
     if (!user) {
       return NextResponse.json(

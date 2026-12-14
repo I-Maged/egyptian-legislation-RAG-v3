@@ -1,0 +1,32 @@
+# Free, hosting-independent garbage collection for the two unbounded tables.
+# If this stops running, expired RateLimit and Session rows accumulate forever
+# (storage/index bloat); the limit decisions themselves stay correct.
+name: Cleanup
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * *'
+
+concurrency:
+  group: cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Delete expired rate-limit and session rows
+        env:
+          CLEANUP_URL: ${{ secrets.CLEANUP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CLEANUP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "CLEANUP_URL and CRON_SECRET must be configured" >&2
+            exit 1
+          fi
+
+          curl --fail --silent --show-error --request POST \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            "$CLEANUP_URL"

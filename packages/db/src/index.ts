@@ -56,3 +56,5 @@ export * from "./repositories/hitl.repository";
 export * from "./repositories/user.repository";
 
 export * from "./repositories/session.repository";
+
+export { consume, deleteStaleRateLimits } from "./repositories/rate-limit.repository";

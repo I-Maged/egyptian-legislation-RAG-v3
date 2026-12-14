@@ -21,16 +21,24 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
+vi.mock("@/lib/rate-limit", () => ({
+  enforceRateLimit: vi.fn(),
+  RATE_LIMIT_MESSAGE: "Too many requests — please wait a moment.",
+}));
+
 import {
   createUser,
   findUserByEmail,
   recordLastLogin,
 } from "@egyptian-law/db";
 
+import { enforceRateLimit, RATE_LIMIT_MESSAGE } from "@/lib/rate-limit";
+
 const mockedFindUserByEmail = vi.mocked(findUserByEmail);
 const mockedCreateUser = vi.mocked(createUser);
 const mockedRecordLastLogin = vi.mocked(recordLastLogin);
 const mockedCreateSessionCookie = vi.mocked(createSessionCookie);
+const mockedEnforceRateLimit = vi.mocked(enforceRateLimit);
 
 function formData(entries: Record<string, string>) {
   const data = new FormData();
@@ -45,6 +53,24 @@ function formData(entries: Record<string, string>) {
 describe("signIn", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockedEnforceRateLimit.mockResolvedValue({ ok: true });
+  });
+
+  it("throttles password guessing before looking up the user", async () => {
+    mockedEnforceRateLimit.mockResolvedValue({
+      ok: false,
+      error: RATE_LIMIT_MESSAGE,
+      status: 429,
+    });
+
+    const result = await signIn(
+      null,
+      formData({ email: "user@example.com", password: "secret" }),
+    );
+
+    expect(result).toEqual({ error: RATE_LIMIT_MESSAGE });
+    expect(mockedEnforceRateLimit).toHaveBeenCalledWith("signIn");
+    expect(mockedFindUserByEmail).not.toHaveBeenCalled();
   });
 
   it("rejects empty fields", async () => {
@@ -125,6 +151,7 @@ describe("signUp", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("SIGNUP_ACCESS_CODE", "demo-access-code");
+    mockedEnforceRateLimit.mockResolvedValue({ ok: true });
   });
 
   afterEach(() => {
@@ -160,6 +187,43 @@ describe("signUp", () => {
     expect(result).toEqual({ error: "رمز الوصول غير صالح." });
     expect(mockedFindUserByEmail).not.toHaveBeenCalled();
     expect(mockedCreateUser).not.toHaveBeenCalled();
+  });
+
+  it("stops accepting sign-ups after the configured number of attempts", async () => {
+    const { RATE_LIMITS } = await vi.importActual<
+      typeof import("@/lib/rate-limit")
+    >("@/lib/rate-limit");
+    const maxAttempts = RATE_LIMITS.signUp.limit;
+
+    mockedFindUserByEmail.mockResolvedValue(null);
+    mockedCreateUser.mockResolvedValue({ id: "user-4", role: "USER" } as never);
+
+    let calls = 0;
+    mockedEnforceRateLimit.mockImplementation(async () => {
+      calls += 1;
+
+      return calls <= maxAttempts
+        ? { ok: true }
+        : { ok: false, error: RATE_LIMIT_MESSAGE, status: 429 };
+    });
+
+    const valid = () =>
+      formData({
+        name: "Ali",
+        email: "new@example.com",
+        password: "secret",
+        accessCode: "demo-access-code",
+      });
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      await expect(signUp(null, valid())).rejects.toThrow("NEXT_REDIRECT");
+    }
+
+    const result = await signUp(null, valid());
+
+    expect(result).toEqual({ error: RATE_LIMIT_MESSAGE });
+    expect(mockedEnforceRateLimit).toHaveBeenCalledWith("signUp");
+    expect(mockedCreateUser).toHaveBeenCalledTimes(maxAttempts);
   });
 
   it("fails closed when no access code is configured", async () => {
