@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createSessionCookie } from "@/lib/auth/session";
 
@@ -124,6 +124,11 @@ describe("signIn", () => {
 describe("signUp", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("SIGNUP_ACCESS_CODE", "demo-access-code");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("rejects when any field is missing", async () => {
@@ -133,10 +138,44 @@ describe("signUp", () => {
         name: "",
         email: "new@example.com",
         password: "secret",
+        accessCode: "demo-access-code",
       }),
     );
 
     expect(result).toEqual({ error: "جميع الحقول مطلوبة." });
+    expect(mockedCreateUser).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid access code before creating a user", async () => {
+    const result = await signUp(
+      null,
+      formData({
+        name: "Ali",
+        email: "new@example.com",
+        password: "secret",
+        accessCode: "wrong-code",
+      }),
+    );
+
+    expect(result).toEqual({ error: "رمز الوصول غير صالح." });
+    expect(mockedFindUserByEmail).not.toHaveBeenCalled();
+    expect(mockedCreateUser).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when no access code is configured", async () => {
+    vi.stubEnv("SIGNUP_ACCESS_CODE", "");
+
+    const result = await signUp(
+      null,
+      formData({
+        name: "Ali",
+        email: "new@example.com",
+        password: "secret",
+        accessCode: "demo-access-code",
+      }),
+    );
+
+    expect(result).toEqual({ error: "رمز الوصول غير صالح." });
     expect(mockedCreateUser).not.toHaveBeenCalled();
   });
 
@@ -151,6 +190,7 @@ describe("signUp", () => {
           name: "Ali",
           email: "new@example.com",
           password: "secret",
+          accessCode: "demo-access-code",
           role: "ADMIN",
         }),
       ),
@@ -169,6 +209,7 @@ describe("signUp", () => {
         name: "Ali",
         email: "taken@example.com",
         password: "secret",
+        accessCode: "demo-access-code",
       }),
     );
 
@@ -189,6 +230,7 @@ describe("signUp", () => {
           name: "Ali",
           email: "New@Example.com",
           password: "secret",
+          accessCode: "demo-access-code",
         }),
       ),
     ).rejects.toThrow("NEXT_REDIRECT");

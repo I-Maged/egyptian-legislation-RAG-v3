@@ -146,6 +146,7 @@ describe("AuthForm", () => {
     await user.type(screen.getByLabelText("الاسم"), "Maged");
     await user.type(screen.getByLabelText("البريد الإلكتروني"), "a@b.com");
     await user.type(screen.getByLabelText("كلمة المرور"), "secret");
+    await user.type(screen.getByLabelText("رمز الوصول"), "demo-code");
     await user.click(screen.getByRole("button", { name: "إنشاء الحساب" }));
 
     expect(mockedSignUp).toHaveBeenCalledTimes(1);

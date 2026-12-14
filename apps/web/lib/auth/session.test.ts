@@ -4,6 +4,7 @@ import {
   createSessionToken,
   decodeSessionToken,
   encodeSessionToken,
+  hashSessionToken,
 } from "./session-token";
 
 const futureExp = Math.floor(Date.now() / 1000) + 60;
@@ -74,6 +75,27 @@ describe("createSessionToken / decodeSessionToken", () => {
     });
 
     expect(decodeSessionToken(badRole)).toBeNull();
+  });
+});
+
+describe("hashSessionToken", () => {
+  beforeEach(() => {
+    vi.stubEnv("AUTH_SECRET", "test-session-secret");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is deterministic, hex-encoded, and does not contain the raw token", () => {
+    const token = createSessionToken("user-1", "USER");
+
+    expect(hashSessionToken(token)).toMatch(/^[0-9a-f]{64}$/);
+    expect(hashSessionToken(token)).toBe(hashSessionToken(token));
+    expect(hashSessionToken(token)).not.toContain(token.slice(0, 16));
+    expect(hashSessionToken(token)).not.toBe(
+      hashSessionToken(createSessionToken("user-2", "USER")),
+    );
   });
 });
 

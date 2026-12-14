@@ -26,6 +26,11 @@ export class OllamaEmbeddingProvider implements EmbeddingProvider {
       "http://localhost:11434"
     ).replace(/\/+$/, "");
 
+    // Embedding model: bge-m3, 1024 dimensions, over the 802-chunk canonical
+    // corpus (reindex-v3.3.0). An HNSW index on law_chunk_embeddings was
+    // created in 20260819055319_init and dropped in 20260819140421_init, so
+    // there is deliberately no vector index today: vector search is a
+    // sequential scan. Bring HNSW back only when that scan starts to hurt.
     this.model = options.model ?? "bge-m3";
     this.dimensions = options.dimensions ?? 1024;
   }
