@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import type { SessionPayload, UserRoleName } from "./types";
 
@@ -20,6 +20,16 @@ function getSecret(): string {
 
 function sign(data: string): string {
   return createHmac("sha256", getSecret()).update(data).digest("base64url");
+}
+
+/**
+ * The database stores this hash, never the raw token that lives in the
+ * cookie. SHA-256 is appropriate here: the token is already high-entropy and
+ * signed, so a fast one-way hash is sufficient and a lookup by hash needs to
+ * be deterministic.
+ */
+export function hashSessionToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
 }
 
 export function encodeSessionToken(payload: SessionPayload): string {

@@ -1,5 +1,7 @@
 "use server";
 
+import { createHash, timingSafeEqual } from "node:crypto";
+
 import { redirect } from "next/navigation";
 
 import { createUser, findUserByEmail, recordLastLogin } from "@egyptian-law/db";
@@ -14,6 +16,25 @@ export type AuthState = {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const MANDATORY_FIELDS_ERROR = "جميع الحقول مطلوبة.";
+const ACCESS_CODE_ERROR = "رمز الوصول غير صالح.";
+
+/**
+ * Sign-up is a curated walkthrough, not an open registration. The code is
+ * checked on the server only; no email verification or password reset exists.
+ * Fails closed when SIGNUP_ACCESS_CODE is not configured.
+ */
+function hasValidAccessCode(accessCode: string): boolean {
+  const expected = process.env.SIGNUP_ACCESS_CODE;
+
+  if (!expected) {
+    return false;
+  }
+
+  return timingSafeEqual(
+    createHash("sha256").update(accessCode).digest(),
+    createHash("sha256").update(expected).digest(),
+  );
+}
 
 function normalizeEmail(formData: FormData): string {
   return String(formData.get("email") ?? "")
@@ -59,12 +80,18 @@ export async function signUp(
   const name = String(formData.get("name") ?? "").trim();
   const email = normalizeEmail(formData);
   const password = String(formData.get("password") ?? "");
-  if (!name || !email || !password) {
+  const accessCode = String(formData.get("accessCode") ?? "").trim();
+
+  if (!name || !email || !password || !accessCode) {
     return { error: MANDATORY_FIELDS_ERROR };
   }
 
   if (!EMAIL_PATTERN.test(email)) {
     return { error: "البريد الإلكتروني غير صالح." };
+  }
+
+  if (!hasValidAccessCode(accessCode)) {
+    return { error: ACCESS_CODE_ERROR };
   }
 
   const existing = await findUserByEmail(email);

@@ -14,6 +14,12 @@ export type { UpsertEmbeddingInput } from "./repositories/embedding.repository";
 
 export { upsertCorpus } from "./repositories/corpus.repository";
 
+export {
+  findCitationsByChunkIds,
+  getCorpusIds,
+  pruneStaleCorpusRows,
+} from "./repositories/corpus-sync.repository";
+
 export { searchSimilarEmbeddings } from "./repositories/vector.repository";
 
 export type {
@@ -48,3 +54,5 @@ export * from "./repositories/admin-stats.repository";
 export * from "./repositories/hitl.repository";
 
 export * from "./repositories/user.repository";
+
+export * from "./repositories/session.repository";

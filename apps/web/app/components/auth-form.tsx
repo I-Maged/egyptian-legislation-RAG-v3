@@ -142,6 +142,18 @@ export default function AuthForm() {
             />
           </label>
 
+          <label className="auth-field">
+            رمز الوصول
+            <input
+              dir="ltr"
+              type="password"
+              name="accessCode"
+              required
+              autoComplete="off"
+              className="auth-input"
+            />
+          </label>
+
           <button type="submit" className="auth-submit" disabled={isSigningUp}>
             {isSigningUp ? "جارٍ إنشاء الحساب..." : "إنشاء الحساب"}
           </button>

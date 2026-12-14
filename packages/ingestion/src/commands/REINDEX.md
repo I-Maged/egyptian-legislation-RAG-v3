@@ -23,25 +23,36 @@ npm --workspace @egyptian-law/ingestion run reindex:db
 
 ## Database re-index safety
 
+The corpus loader is authoritative: the database must end up with exactly the
+document and chunk IDs named in `data/embeddings/reindex-v3.3.0/manifest.json`,
+and every one of those chunks must have an embedding.
+
 `reindex:db` performs these steps in order:
 
-1. Validate every canonical corpus and its embedding artifact.
-2. Upsert documents and article-level chunks using `(documentId, articleNumber)`
-   as the stable legal identity.
-3. Resolve the database chunk ID for every canonical chunk using that stable
-   identity. This prevents old deterministic chunk IDs from causing foreign-key
-   failures after re-canonicalization.
-4. Verify every target chunk exists before touching the active embedding index.
-5. Replace the active pgvector embedding index inside a transaction.
+1. Validate every canonical corpus and the manifest artifact it names. Derive
+   the expected document/chunk ID sets from the manifest, not from row counts.
+2. Compare the expected ID sets with the database (read-only).
+3. Preflight any stale chunk (in the database but not the manifest) for saved
+   citations. If one is cited, the command exits non-zero, names the count and
+   affected document, and writes **nothing** — `rag_citations.chunk_id` is
+   `ON DELETE RESTRICT`, and clearing citations would break old source links.
+4. Upsert documents, chunks and embeddings by stable ID. No document or chunk
+   is deleted before it has been loaded.
+5. Prune only unreferenced stale chunks and documents, in a single transaction.
+6. Verify the final document IDs, chunk IDs and embedding chunk IDs as sets,
+   and fail if any expected chunk lacks an embedding.
 
-If target chunks cannot be resolved, the command fails before deleting the
-existing embedding index. If insertion fails, the embedding transaction rolls
-back, so a failed rebuild does not leave a partially populated vector index.
+Running the command twice is idempotent: the same IDs remain, and no unrelated
+application data (conversations, messages, citations, users, feedback,
+suggestions) is touched. A full destructive rebuild — deleting every corpus row
+before reloading — is a separate, explicit maintenance command:
 
-The command does not delete conversations, citations, users, feedback,
-suggestions, or historical law chunks. Chunks that are no longer part of the
-canonical corpus remain for historical references, but without embeddings they
-cannot participate in vector retrieval.
+```bash
+npm --workspace @egyptian-law/ingestion run reindex:db:rebuild
+```
+
+It refuses to run while any saved citation exists. It is never part of the
+normal `reindex:db` path.
 
 
 ### Required database migration

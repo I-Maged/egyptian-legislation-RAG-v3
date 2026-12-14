@@ -136,7 +136,7 @@ flowchart TB
 1. **Parse:** `packages/ingestion/src/parser/` (`pdfjs-dist`, Arabic normalization / diacritic strip, Qwen recovery) → `data/input/`, `data/pdf/`, `data/raw/`.
 2. **Canonicalize:** `packages/ingestion/src/canonical/` → validated `LawChunk {id, article_number/title, text, text_for_embedding, hierarchy[], provenance, source_order}` → `data/canonical/`.
 3. **Embed:** `POST {OLLAMA_HOST}/api/embed {model: bge-m3}` → 1024-d vectors → `data/embeddings/reindex-v3.3.0/` + `manifest.json`.
-4. **Index DB:** `reindex-db` (`loadCanonicalCorpora` → `assertEmbeddingIntegrity` → `upsertCorpus` → `replaceEmbeddingIndex`) populates `law_documents → law_chunks → law_chunk_embeddings(vector(1024))`.
+4. **Index DB:** `reindex-db` (`loadCanonicalCorpora` → manifest ID sets → `assertEmbeddingIntegrity` → citation preflight → stable-ID upserts → single-transaction stale prune → ID-set verification) populates `law_documents → law_chunks → law_chunk_embeddings(vector(1024))`. A destructive rebuild is a separate maintenance command (`reindex:db:rebuild`).
 5. **Query:** `POST /api/chat` → `getRagService()` → `embed(query)` → `PostgresVectorRetriever.search()` → `BaselineReranker` (`0.45 exactPhrase + 0.35 termCoverage + 0.20 normRetrieval`) → `buildContext()` → `OllamaGenerationProvider.chat()` → `sanitize + extractCitationIds()` → persist `Message + RagRun + RagCitation` → `{answer, citations, messageId}`.
 
 Retrieval modes in code (benchmark/eval only except vector): vector cosine (`vector.repository.ts`), BM25 (`to_tsvector('simple') @@ to_tsquery`, Arabic stopword strip; in-memory `k1=1.2, b=0.75`), hybrid RRF fusion (`rrfK=60`, in-memory; `hybrid.repository.ts` is a thin vector wrapper). Production and final eval use **vector-only** (`topK=10`, candidate `topK=40` for RAGAS export).
@@ -175,7 +175,7 @@ sequenceDiagram
     W->>U: Display answer + clickable citations + feedback
 ```
 
-Auth: `scrypt(salt:hash)` + `HMAC-SHA256` cookie `law_session` (7d TTL); `/admin*` ADMIN-only, `/api/chat|conversations|messages` require `getCurrentUser()` → `401`. Docker entrypoint fails fast without `AUTH_SECRET`/`DATABASE_URL`, retries `prisma migrate deploy`.
+Auth: `scrypt(salt:hash)` + `HMAC-SHA256` cookie `law_session` (7d TTL) backed by a `sessions` row storing only the token's SHA-256 hash — verification rejects missing/expired rows and refreshes `last_used_at`, sign-out deletes the row (so deleting a row ends a stolen cookie immediately). `/admin*` is ADMIN-only and additionally verified server-side in the admin layout; `/api/chat|conversations|messages` require `getCurrentUser()` → `401`. Sign-up is gated by the server-checked `SIGNUP_ACCESS_CODE` (no email verification or password reset). Docker entrypoint fails fast without `AUTH_SECRET`/`DATABASE_URL`, retries `prisma migrate deploy`.
 
 ### 3.4 Data model
 
