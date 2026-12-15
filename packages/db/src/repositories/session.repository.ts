@@ -57,3 +57,11 @@ export async function deleteSessionsForUser(userId: string): Promise<number> {
   const result = await prisma.session.deleteMany({ where: { userId } });
   return result.count;
 }
+
+/** Delete sessions that expired before `olderThan`. Returns rows removed. */
+export async function deleteExpiredSessions(olderThan: Date): Promise<number> {
+  const result = await prisma.session.deleteMany({
+    where: { expiresAt: { lt: olderThan } },
+  });
+  return result.count;
+}
