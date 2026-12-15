@@ -1,6 +1,14 @@
 import type { MessageRole } from "../../generated/prisma/client";
 import { prisma } from "../client";
 
+/** Raised when an ownership-scoped conversation write matches no row. */
+export class ConversationNotFoundError extends Error {
+  constructor() {
+    super("Conversation not found for this user.");
+    this.name = "ConversationNotFoundError";
+  }
+}
+
 export interface CreateConversationInput {
   userId: string;
   title?: string | null;
@@ -25,6 +33,7 @@ export interface CreateRagRunInput {
 
 export interface AppendMessageInput {
   conversationId: string;
+  userId: string;
   role: MessageRole;
   content: string;
 
@@ -36,17 +45,6 @@ export async function createConversation(input: CreateConversationInput) {
     data: {
       userId: input.userId,
       title: input.title ?? null,
-    },
-  });
-}
-
-export async function getConversation(id: string) {
-  return prisma.conversation.findUnique({
-    where: { id },
-    include: {
-      messages: {
-        orderBy: { createdAt: "asc" },
-      },
     },
   });
 }
@@ -92,27 +90,27 @@ export async function listConversations(userId: string) {
   });
 }
 
-export async function updateConversationTitle(id: string, title: string) {
-  return prisma.conversation.update({
-    where: { id },
-    data: { title },
-  });
-}
-
-export async function deleteConversation(id: string) {
-  return prisma.conversation.delete({
-    where: { id },
+export async function deleteConversation(id: string, userId: string) {
+  return prisma.conversation.deleteMany({
+    where: { id, userId },
   });
 }
 
 export async function appendMessage(input: AppendMessageInput) {
-  const [, message] = await prisma.$transaction([
-    prisma.conversation.update({
-      where: { id: input.conversationId },
+  return prisma.$transaction(async (tx) => {
+    // Scope the write to the owner inside the same transaction as the message
+    // insert: a foreign conversation matches nothing and aborts before any
+    // message is stored.
+    const updated = await tx.conversation.updateMany({
+      where: { id: input.conversationId, userId: input.userId },
       data: { updatedAt: new Date() },
-    }),
+    });
 
-    prisma.message.create({
+    if (updated.count === 0) {
+      throw new ConversationNotFoundError();
+    }
+
+    return tx.message.create({
       data: {
         conversationId: input.conversationId,
         role: input.role,
@@ -146,8 +144,6 @@ export async function appendMessage(input: AppendMessageInput) {
           : {}),
       },
       include: { ragRun: true },
-    }),
-  ]);
-
-  return message;
+    });
+  });
 }

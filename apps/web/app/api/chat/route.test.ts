@@ -12,6 +12,7 @@ vi.mock("@egyptian-law/db", () => ({
   getConversationForUser: vi.fn(),
   getConversationOwnership: vi.fn(),
   appendMessage: vi.fn(),
+  ConversationNotFoundError: class ConversationNotFoundError extends Error {},
 }));
 
 vi.mock("@egyptian-law/rag", () => ({
@@ -34,6 +35,7 @@ import {
 } from "@/lib/rate-limit";
 import {
   appendMessage,
+  ConversationNotFoundError,
   createConversation,
   getConversationForUser,
   getConversationOwnership,
@@ -188,7 +190,11 @@ describe("POST /api/chat", () => {
     expect(mockedAppendMessage).toHaveBeenCalledTimes(2);
     expect(mockedAppendMessage).toHaveBeenNthCalledWith(
       1,
-      expect.objectContaining({ conversationId: "conv-1", role: "USER" }),
+      expect.objectContaining({
+        conversationId: "conv-1",
+        userId: "user-1",
+        role: "USER",
+      }),
     );
     expect(mockedAppendMessage).toHaveBeenNthCalledWith(
       2,
@@ -253,6 +259,26 @@ describe("POST /api/chat", () => {
 
     expect(response.status).toBe(404);
     expect(mockedAppendMessage).not.toHaveBeenCalled();
+    expect(mockedGetRagService).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when the ownership-scoped append transaction fails", async () => {
+    mockAnswer();
+    mockedGetConversationOwnership.mockResolvedValue({
+      id: "conv-1",
+      userId: "user-1",
+    });
+    mockedAppendMessage.mockRejectedValueOnce(new ConversationNotFoundError());
+
+    const response = await POST(
+      makeRequest({ query: "سؤال", conversationId: "conv-1" }),
+    );
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "المحادثة غير موجودة." });
+    expect(mockedAppendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user-1" }),
+    );
     expect(mockedGetRagService).not.toHaveBeenCalled();
   });
 
