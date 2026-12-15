@@ -23,6 +23,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/lib/rate-limit", () => ({
   enforceRateLimit: vi.fn(),
+  enforceSignIn: vi.fn(),
   RATE_LIMIT_MESSAGE: "Too many requests — please wait a moment.",
 }));
 
@@ -32,13 +33,18 @@ import {
   recordLastLogin,
 } from "@egyptian-law/db";
 
-import { enforceRateLimit, RATE_LIMIT_MESSAGE } from "@/lib/rate-limit";
+import {
+  enforceRateLimit,
+  enforceSignIn,
+  RATE_LIMIT_MESSAGE,
+} from "@/lib/rate-limit";
 
 const mockedFindUserByEmail = vi.mocked(findUserByEmail);
 const mockedCreateUser = vi.mocked(createUser);
 const mockedRecordLastLogin = vi.mocked(recordLastLogin);
 const mockedCreateSessionCookie = vi.mocked(createSessionCookie);
 const mockedEnforceRateLimit = vi.mocked(enforceRateLimit);
+const mockedEnforceSignIn = vi.mocked(enforceSignIn);
 
 function formData(entries: Record<string, string>) {
   const data = new FormData();
@@ -53,11 +59,11 @@ function formData(entries: Record<string, string>) {
 describe("signIn", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockedEnforceRateLimit.mockResolvedValue({ ok: true });
+    mockedEnforceSignIn.mockResolvedValue({ ok: true });
   });
 
   it("throttles password guessing before looking up the user", async () => {
-    mockedEnforceRateLimit.mockResolvedValue({
+    mockedEnforceSignIn.mockResolvedValue({
       ok: false,
       error: RATE_LIMIT_MESSAGE,
       status: 429,
@@ -69,7 +75,7 @@ describe("signIn", () => {
     );
 
     expect(result).toEqual({ error: RATE_LIMIT_MESSAGE });
-    expect(mockedEnforceRateLimit).toHaveBeenCalledWith("signIn");
+    expect(mockedEnforceSignIn).toHaveBeenCalledWith("user@example.com");
     expect(mockedFindUserByEmail).not.toHaveBeenCalled();
   });
 

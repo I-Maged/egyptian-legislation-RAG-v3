@@ -8,7 +8,7 @@ import { createUser, findUserByEmail, recordLastLogin } from "@egyptian-law/db";
 
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { clearSessionCookie, createSessionCookie } from "@/lib/auth/session";
-import { enforceRateLimit } from "@/lib/rate-limit";
+import { enforceRateLimit, enforceSignIn } from "@/lib/rate-limit";
 
 export type AuthState = {
   error: string;
@@ -58,7 +58,7 @@ export async function signIn(
     return { error: "البريد الإلكتروني غير صالح." };
   }
 
-  const limited = await enforceRateLimit("signIn");
+  const limited = await enforceSignIn(email);
 
   if (!limited.ok) {
     return { error: limited.error };

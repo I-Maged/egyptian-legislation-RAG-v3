@@ -55,6 +55,10 @@ services:
       # NOTE: use a URL-safe POSTGRES_PASSWORD (no @ : / ? #) or the URL breaks.
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-egyptian_law_rag_v3}?schema=public
       AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env (openssl rand -hex 32)}
+      # No defaults: empty values fail closed where applicable.
+      SIGNUP_ACCESS_CODE: ${SIGNUP_ACCESS_CODE}
+      CRON_SECRET: ${CRON_SECRET}
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS}
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
       # Local default (no ollama.com signin); override with gemma4:cloud etc.
