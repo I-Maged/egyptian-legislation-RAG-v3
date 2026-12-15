@@ -6,6 +6,7 @@ import { getRagService } from "@egyptian-law/rag";
 
 import {
   appendMessage,
+  ConversationNotFoundError,
   createConversation,
   getConversationOwnership,
 } from "@egyptian-law/db";
@@ -101,6 +102,7 @@ export async function POST(request: Request) {
 
     await appendMessage({
       conversationId,
+      userId: user.id,
       role: "USER",
       content: query,
     });
@@ -126,6 +128,7 @@ export async function POST(request: Request) {
 
     const assistantMessage = await appendMessage({
       conversationId,
+      userId: user.id,
       role: "ASSISTANT",
       content: response.answer,
       ragRun: {
@@ -151,6 +154,16 @@ export async function POST(request: Request) {
       messageId: assistantMessage.id,
     });
   } catch (error) {
+    // The append is scoped to the session user. If the conversation was
+    // deleted or reassigned after the ownership check, the transaction throws
+    // ConversationNotFoundError — that is the same 404 as the pre-check.
+    if (error instanceof ConversationNotFoundError) {
+      return NextResponse.json(
+        { error: "المحادثة غير موجودة." },
+        { status: 404 },
+      );
+    }
+
     console.error("/api/chat failed", error);
 
     return NextResponse.json(

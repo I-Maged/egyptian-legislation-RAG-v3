@@ -3,13 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../client";
 import {
   appendMessage,
+  ConversationNotFoundError,
   createConversation,
   deleteConversation,
-  getConversation,
   getConversationForUser,
   getConversationOwnership,
   listConversations,
-  updateConversationTitle,
 } from "./conversation.repository";
 
 const suffix = Date.now().toString(36);
@@ -74,6 +73,7 @@ describe("conversation repository", () => {
 
     const userMessage = await appendMessage({
       conversationId: conversation.id,
+      userId: testUserId,
       role: "USER",
       content: "ما هي شروط إنهاء عقد العمل؟",
     });
@@ -82,6 +82,7 @@ describe("conversation repository", () => {
 
     const assistantMessage = await appendMessage({
       conversationId: conversation.id,
+      userId: testUserId,
       role: "ASSISTANT",
       content: "وفقًا للمادة [1]، يحدد القانون ذلك.",
     });
@@ -90,7 +91,7 @@ describe("conversation repository", () => {
     expect(userMessage.content).toBe("ما هي شروط إنهاء عقد العمل؟");
     expect(assistantMessage.role).toBe("ASSISTANT");
 
-    const loaded = await getConversation(conversation.id);
+    const loaded = await getConversationForUser(conversation.id, testUserId);
 
     expect(loaded).not.toBeNull();
     expect(loaded!.messages).toHaveLength(2);
@@ -106,6 +107,7 @@ describe("conversation repository", () => {
 
     const message = await appendMessage({
       conversationId: conversation.id,
+      userId: testUserId,
       role: "ASSISTANT",
       content: "إجابة مع بيانات تشغيل.",
       ragRun: {
@@ -156,6 +158,7 @@ describe("conversation repository", () => {
 
       await appendMessage({
         conversationId: conversation.id,
+        userId: testUserId,
         role: "ASSISTANT",
         content: "المادة [1].",
         ragRun: {
@@ -223,6 +226,7 @@ describe("conversation repository", () => {
       // Insert in reverse rank order to prove the read path does the sorting.
       await appendMessage({
         conversationId: conversation.id,
+        userId: testUserId,
         role: "ASSISTANT",
         content: "المادة [1] ثم [2].",
         ragRun: {
@@ -265,12 +269,14 @@ describe("conversation repository", () => {
 
     await appendMessage({
       conversationId: first.id,
+      userId: testUserId,
       role: "USER",
       content: "رسالة تجعل الأول الأحدث",
     });
 
     await appendMessage({
       conversationId: first.id,
+      userId: testUserId,
       role: "ASSISTANT",
       content: "رد",
     });
@@ -322,6 +328,7 @@ describe("conversation repository", () => {
 
     await appendMessage({
       conversationId: conversation.id,
+      userId: testUserId,
       role: "USER",
       content: "رسالة لا يجب تحميلها",
     });
@@ -335,15 +342,58 @@ describe("conversation repository", () => {
     expect(foreign).toBeNull();
   });
 
-  it("updates the conversation title", async () => {
-    const conversation = await createConversation({ userId: testUserId });
+  it("isolates a conversation from another user on read, ownership and delete", async () => {
+    const conversation = await createConversation({
+      userId: testUserId,
+      title: "خاصة",
+    });
 
-    const updated = await updateConversationTitle(
+    await appendMessage({
+      conversationId: conversation.id,
+      userId: testUserId,
+      role: "USER",
+      content: "رسالة خاصة",
+    });
+
+    expect(
+      await getConversationForUser(conversation.id, otherUserId),
+    ).toBeNull();
+    expect(
+      await getConversationOwnership(conversation.id, otherUserId),
+    ).toBeNull();
+
+    const removed = await deleteConversation(conversation.id, otherUserId);
+
+    expect(removed.count).toBe(0);
+
+    // The foreign delete must leave the owner's conversation and message intact.
+    const stillOwned = await getConversationForUser(
       conversation.id,
-      "عنوان جديد",
+      testUserId,
     );
 
-    expect(updated.title).toBe("عنوان جديد");
+    expect(stillOwned).not.toBeNull();
+    expect(stillOwned!.id).toBe(conversation.id);
+    expect(stillOwned!.messages).toHaveLength(1);
+  });
+
+  it("refuses to append a message to another user's conversation", async () => {
+    const conversation = await createConversation({ userId: testUserId });
+
+    await expect(
+      appendMessage({
+        conversationId: conversation.id,
+        userId: otherUserId,
+        role: "USER",
+        content: "محاولة اختراق",
+      }),
+    ).rejects.toBeInstanceOf(ConversationNotFoundError);
+
+    const messages = await prisma.message.findMany({
+      where: { conversationId: conversation.id },
+    });
+
+    expect(messages).toHaveLength(0);
   });
 
   it("deletes a conversation and cascades to messages", async () => {
@@ -351,15 +401,16 @@ describe("conversation repository", () => {
 
     await appendMessage({
       conversationId: conversation.id,
+      userId: testUserId,
       role: "USER",
       content: "سيتم حذفها",
     });
 
-    const deleted = await deleteConversation(conversation.id);
+    const deleted = await deleteConversation(conversation.id, testUserId);
 
-    expect(deleted.id).toBe(conversation.id);
+    expect(deleted.count).toBe(1);
 
-    const loaded = await getConversation(conversation.id);
+    const loaded = await getConversationForUser(conversation.id, testUserId);
     expect(loaded).toBeNull();
 
     const messages = await prisma.message.findMany({

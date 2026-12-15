@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 
 import {
   getConversationForUser,
-  getConversationOwnership,
   getFeedbackForMessages,
   deleteConversation,
 } from "@egyptian-law/db";
@@ -113,16 +112,18 @@ export async function DELETE(_request: Request, context: RouteContext) {
 
   const { id } = await context.params;
 
-  const owned = await getConversationOwnership(id, user.id);
+  // One authorization decision, at the data layer: deleteMany is scoped to
+  // the current user, so a missing or foreign conversation removes nothing.
+  // No separate ownership pre-check — that would add a round trip and a
+  // check/delete race instead of enforcing the rule where the write happens.
+  const removed = await deleteConversation(id, user.id);
 
-  if (!owned) {
+  if (removed.count === 0) {
     return NextResponse.json(
       { error: "المحادثة غير موجودة." },
       { status: 404 },
     );
   }
-
-  await deleteConversation(id);
 
   return new Response(null, { status: 204 });
 }
