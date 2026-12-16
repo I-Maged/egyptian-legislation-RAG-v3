@@ -134,7 +134,6 @@ button {
 
 .welcome-corpus {
   font-size: 12px;
-  margin-top: -12px !important;
 }
 
 .suggestions {
@@ -154,6 +153,30 @@ button {
 }
 
 .suggestions button:hover {
+  border-color: #c7cad1;
+  background: #fafafa;
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.page-actions button,
+.page-actions a {
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  border-radius: 12px;
+  padding: 10px 13px;
+  color: #374151;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.page-actions button:hover,
+.page-actions a:hover {
   border-color: #c7cad1;
   background: #fafafa;
 }

@@ -863,11 +863,9 @@ describe("Guest answers", () => {
 
     await askQuestion("سؤال ضيف");
 
-    expect(await screen.findByText(/سجّل حسابك لتكمل/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "تسجيل الدخول" })).toHaveAttribute(
-      "href",
-      "/sign-in",
-    );
+    expect(
+      await screen.findByRole("link", { name: "سجّل حسابك لتكمل" }),
+    ).toHaveAttribute("href", "/sign-in");
   });
 
   it("does not show the prompt for a persisted signed-in answer", async () => {
@@ -922,10 +920,10 @@ describe("First impression", () => {
       `${corpusFacts.indexedChunkCount.toLocaleString("ar-EG")} مادة مفهرسة`,
     );
     expect(line).toHaveTextContent(
-      `${corpusFacts.evaluationQuestionCount.toLocaleString("ar-EG")} سؤال تقييم`,
+      `ومجموعة التقييم ${corpusFacts.evaluationQuestionCount.toLocaleString("ar-EG")} سؤال`,
     );
     expect(line).toHaveTextContent(
-      `${corpusFacts.verifiedCitationCount.toLocaleString("ar-EG")} استشهاد موثّق`,
+      `${corpusFacts.verifiedCitationCount.toLocaleString("ar-EG")} استشهاد موثّق.`,
     );
   });
 

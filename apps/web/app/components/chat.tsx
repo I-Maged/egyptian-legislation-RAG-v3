@@ -22,6 +22,7 @@ import type {
   ConversationSummary,
 } from "@/lib/api";
 
+import { buildCorpusLine, type CorpusFacts } from "@/lib/utils/corpus-line";
 import { formatCitation, formatLawName } from "@/lib/utils/format-citation";
 import { textDirection } from "@/lib/utils/text-direction";
 
@@ -30,13 +31,6 @@ import { FeedbackControls } from "./feedback-controls";
 import { MessageContent } from "./chat-message-content";
 import { useNavbarAction, useNavbarSecondaryToggle } from "./navbar";
 import { useUser } from "./user-provider";
-
-export interface CorpusFacts {
-  lawCount: number;
-  indexedChunkCount: number;
-  evaluationQuestionCount: number;
-  verifiedCitationCount: number;
-}
 
 /** Names the exact markers the server could not tie to a source, or flags a total drop. */
 function DegradedNotice({ message }: { message: Message }) {
@@ -208,6 +202,7 @@ export default function Chat({
   corpusFacts?: CorpusFacts;
 }) {
   const { user: sessionUser } = useUser();
+  const corpusLine = corpusFacts ? buildCorpusLine(corpusFacts) : null;
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -444,18 +439,7 @@ export default function Chat({
                 مدة الإخطار
               </button>
             </div>
-            {corpusFacts && (
-              <p className="welcome-corpus">
-                تغطي قاعدة المعرفة{" "}
-                {corpusFacts.lawCount.toLocaleString("ar-EG")} قانونًا، و
-                {corpusFacts.indexedChunkCount.toLocaleString("ar-EG")} مادة
-                مفهرسة، و
-                {corpusFacts.evaluationQuestionCount.toLocaleString("ar-EG")}{" "}
-                سؤال تقييم، و
-                {corpusFacts.verifiedCitationCount.toLocaleString("ar-EG")}{" "}
-                استشهاد موثّق.
-              </p>
-            )}
+            {corpusLine && <p className="welcome-corpus">{corpusLine}</p>}
           </div>
         ) : (
           <div className="messages">
@@ -491,8 +475,7 @@ export default function Chat({
                   <DegradedNotice message={message} />
                   {message.role === "assistant" && message.guest && (
                     <p className="guest-prompt">
-                      سجّل حسابك لتكمل{" "}
-                      <Link href="/sign-in">تسجيل الدخول</Link>
+                      <Link href="/sign-in">سجّل حسابك لتكمل</Link>
                     </p>
                   )}
                   {message.citations && message.citations.length > 0 && (

@@ -8,16 +8,27 @@ import Chat from "./components/chat";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const analytics = await getCorpusAnalytics();
+  let analytics: Awaited<ReturnType<typeof getCorpusAnalytics>> | undefined;
+
+  try {
+    analytics = await getCorpusAnalytics();
+  } catch (error) {
+    // The chat is still useful without the headline line when Postgres is down.
+    console.error("home: corpus analytics unavailable", error);
+  }
 
   return (
     <Chat
-      corpusFacts={{
-        lawCount: analytics.lawCount,
-        indexedChunkCount: analytics.embeddingCount,
-        evaluationQuestionCount: corpusFacts.evaluationQuestionCount,
-        verifiedCitationCount: corpusFacts.verifiedCitationCount,
-      }}
+      corpusFacts={
+        analytics
+          ? {
+              lawCount: analytics.lawCount,
+              indexedChunkCount: analytics.embeddingCount,
+              evaluationQuestionCount: corpusFacts.evaluationQuestionCount,
+              verifiedCitationCount: corpusFacts.verifiedCitationCount,
+            }
+          : undefined
+      }
     />
   );
 }
