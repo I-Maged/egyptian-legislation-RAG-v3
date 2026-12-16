@@ -68,7 +68,12 @@ jobs:
       - name: Run the fast suite with gated suites skipped
         run: npm test
 
-      - name: Prove the build needs no live database
+      - name: Build the web app with no live database
+        run: npm run build --workspace web
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+
+      - name: Prove the root tsc build needs no live database
         env:
           DATABASE_URL: 'postgresql://placeholder:placeholder@localhost:5432/placeholder?schema=public'
         run: npm run build

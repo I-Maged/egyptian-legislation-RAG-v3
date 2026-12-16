@@ -848,3 +848,90 @@ describe("Chat sidebar toggle", () => {
     expect(workspace).toHaveClass("workspace--sidebar-collapsed");
   });
 });
+
+describe("Guest answers", () => {
+  beforeEach(() => {
+    mockedSendChatMessage.mockReset();
+    mockedFetchConversation.mockReset();
+    mockedFetchConversations.mockReset().mockResolvedValue([]);
+  });
+
+  it("offers a sign-in prompt after an answer without ids", async () => {
+    mockResponse();
+
+    render(<Chat />);
+
+    await askQuestion("سؤال ضيف");
+
+    expect(
+      await screen.findByRole("link", { name: "سجّل حسابك لتكمل" }),
+    ).toHaveAttribute("href", "/sign-in");
+  });
+
+  it("does not show the prompt for a persisted signed-in answer", async () => {
+    mockedSendChatMessage.mockResolvedValue({
+      answer: "وفقًا لـ [1]، يحدد القانون ذلك.",
+      citations: [citation],
+      generation: { model: "test-model", durationMs: 10 },
+      conversationId: "conv-1",
+      messageId: "msg-1",
+    });
+
+    render(<Chat />);
+
+    await askQuestion("سؤال مسجل");
+
+    expect(await screen.findByText(/يحدد القانون ذلك/)).toBeInTheDocument();
+    expect(screen.queryByText(/سجّل حسابك لتكمل/)).not.toBeInTheDocument();
+  });
+
+  it("does not look up saved conversations when a guest request fails", async () => {
+    mockedSendChatMessage.mockRejectedValueOnce(
+      new ChatRequestError(504, "انتهت مهلة الطلب."),
+    );
+
+    render(<Chat />);
+
+    await askQuestion("سؤال ضيف");
+
+    expect(await screen.findByText("انتهت مهلة الطلب.")).toBeInTheDocument();
+    expect(mockedFetchConversations).not.toHaveBeenCalled();
+    expect(mockedFetchConversation).not.toHaveBeenCalled();
+  });
+});
+
+describe("First impression", () => {
+  const corpusFacts = {
+    lawCount: 16,
+    indexedChunkCount: 3028,
+    evaluationQuestionCount: 200,
+    verifiedCitationCount: 200,
+  };
+
+  it("shows the corpus numbers under the example chips", () => {
+    render(<Chat corpusFacts={corpusFacts} />);
+
+    const line = screen.getByText(/تغطي قاعدة المعرفة/);
+
+    expect(line).toHaveTextContent(
+      `${corpusFacts.lawCount.toLocaleString("ar-EG")} قانونًا`,
+    );
+    expect(line).toHaveTextContent(
+      `${corpusFacts.indexedChunkCount.toLocaleString("ar-EG")} مادة مفهرسة`,
+    );
+    expect(line).toHaveTextContent(
+      `ومجموعة التقييم ${corpusFacts.evaluationQuestionCount.toLocaleString("ar-EG")} سؤال`,
+    );
+    expect(line).toHaveTextContent(
+      `${corpusFacts.verifiedCitationCount.toLocaleString("ar-EG")} استشهاد موثّق.`,
+    );
+  });
+
+  it("keeps the existing disclaimer footer", () => {
+    render(<Chat corpusFacts={corpusFacts} />);
+
+    expect(
+      screen.getByText("الإجابة تجريبية وليست استشارة قانونية ملزمة."),
+    ).toBeInTheDocument();
+  });
+});

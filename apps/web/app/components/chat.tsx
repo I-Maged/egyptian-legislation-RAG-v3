@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import {
   FormEvent,
   useCallback,
@@ -20,6 +22,7 @@ import type {
   ConversationSummary,
 } from "@/lib/api";
 
+import { buildCorpusLine, type CorpusFacts } from "@/lib/utils/corpus-line";
 import { formatCitation, formatLawName } from "@/lib/utils/format-citation";
 import { textDirection } from "@/lib/utils/text-direction";
 
@@ -27,6 +30,7 @@ import ConversationsSidebar from "./conversations-sidebar";
 import { FeedbackControls } from "./feedback-controls";
 import { MessageContent } from "./chat-message-content";
 import { useNavbarAction, useNavbarSecondaryToggle } from "./navbar";
+import { useUser } from "./user-provider";
 
 /** Names the exact markers the server could not tie to a source, or flags a total drop. */
 function DegradedNotice({ message }: { message: Message }) {
@@ -192,7 +196,13 @@ async function recoverSavedAnswer(
   return null;
 }
 
-export default function Chat() {
+export default function Chat({
+  corpusFacts,
+}: {
+  corpusFacts?: CorpusFacts;
+}) {
+  const { user: sessionUser } = useUser();
+  const corpusLine = corpusFacts ? buildCorpusLine(corpusFacts) : null;
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -292,6 +302,7 @@ export default function Chat() {
       }
 
       const assistantMessageId = payload.messageId ?? crypto.randomUUID();
+      const isGuestAnswer = !payload.conversationId && !payload.messageId;
 
       setMessages((current) => [
         ...current,
@@ -305,12 +316,19 @@ export default function Chat() {
           droppedCitationIds: payload.droppedCitationIds ?? [],
           persistedId: payload.messageId ?? undefined,
           feedback: null,
+          ...(isGuestAnswer ? { guest: true } : {}),
         },
       ]);
     } catch (error) {
       // 4xx failures never produced a saved answer; 5xx/timeouts might have.
+      // A guest response has no conversation to recover: skip the lookup so
+      // it never calls fetchConversations. Signed-in first turns can still be
+      // reconciled with a saved answer via the recency fallback.
+      const hasRecoverableSession = Boolean(conversationId || sessionUser);
+
       const canHaveSavedAnswer =
-        !(error instanceof ChatRequestError) || error.status >= 500;
+        hasRecoverableSession &&
+        (!(error instanceof ChatRequestError) || error.status >= 500);
 
       const recovered = canHaveSavedAnswer
         ? await recoverSavedAnswer(query, conversationId, requestStartedAt).catch(
@@ -421,6 +439,7 @@ export default function Chat() {
                 مدة الإخطار
               </button>
             </div>
+            {corpusLine && <p className="welcome-corpus">{corpusLine}</p>}
           </div>
         ) : (
           <div className="messages">
@@ -454,6 +473,11 @@ export default function Chat() {
                     />
                   )}
                   <DegradedNotice message={message} />
+                  {message.role === "assistant" && message.guest && (
+                    <p className="guest-prompt">
+                      <Link href="/sign-in">سجّل حسابك لتكمل</Link>
+                    </p>
+                  )}
                   {message.citations && message.citations.length > 0 && (
                     <div className="sources">
                       <div className="sources-title">المصادر</div>

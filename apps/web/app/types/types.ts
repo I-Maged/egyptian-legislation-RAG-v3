@@ -30,4 +30,5 @@ type Message = {
   droppedCitationIds?: string[];
   persistedId?: string;
   feedback?: MessageFeedbackType | null;
+  guest?: boolean;
 };

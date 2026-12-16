@@ -132,6 +132,10 @@ button {
   margin: 12px 0 25px;
 }
 
+.welcome-corpus {
+  font-size: 12px;
+}
+
 .suggestions {
   display: flex;
   flex-wrap: wrap;
@@ -149,6 +153,30 @@ button {
 }
 
 .suggestions button:hover {
+  border-color: #c7cad1;
+  background: #fafafa;
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.page-actions button,
+.page-actions a {
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  border-radius: 12px;
+  padding: 10px 13px;
+  color: #374151;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.page-actions button:hover,
+.page-actions a:hover {
   border-color: #c7cad1;
   background: #fafafa;
 }
@@ -294,6 +322,17 @@ button {
   background: #fffbeb;
   color: #92400e;
   font-size: 12px;
+}
+
+.guest-prompt {
+  margin: 12px 0 0;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.guest-prompt a {
+  color: #2563eb;
+  text-decoration: underline;
 }
 
 .sources {
