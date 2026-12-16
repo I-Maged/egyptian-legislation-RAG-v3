@@ -32,9 +32,9 @@ describe("resolveAccess", () => {
     expect(resolveAccess("/admin/laws/new", { role: "ADMIN" })).toBeNull();
   });
 
-  it("redirects signed-in users away from the sign-in page", () => {
-    expect(resolveAccess("/sign-in", { role: "USER" })).toBe("/");
-    expect(resolveAccess("/sign-in", { role: "ADMIN" })).toBe("/");
+  it("does not redirect a decoded session away from the sign-in page", () => {
+    expect(resolveAccess("/sign-in", { role: "USER" })).toBeNull();
+    expect(resolveAccess("/sign-in", { role: "ADMIN" })).toBeNull();
   });
 
   it("leaves public pages untouched", () => {
