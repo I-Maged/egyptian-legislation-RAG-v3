@@ -132,6 +132,11 @@ button {
   margin: 12px 0 25px;
 }
 
+.welcome-corpus {
+  font-size: 12px;
+  margin-top: -12px !important;
+}
+
 .suggestions {
   display: flex;
   flex-wrap: wrap;
@@ -294,6 +299,17 @@ button {
   background: #fffbeb;
   color: #92400e;
   font-size: 12px;
+}
+
+.guest-prompt {
+  margin: 12px 0 0;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.guest-prompt a {
+  color: #2563eb;
+  text-decoration: underline;
 }
 
 .sources {

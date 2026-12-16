@@ -100,13 +100,49 @@ beforeEach(() => {
 });
 
 describe("POST /api/chat", () => {
-  it("returns 401 when unauthenticated", async () => {
+  it("answers a guest without writing", async () => {
     mockedGetCurrentUser.mockResolvedValue(null);
+    const answer = mockAnswer();
 
     const response = await POST(makeRequest({ query: "سؤال" }));
 
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(200);
+    expect(answer).toHaveBeenCalledWith({ query: "سؤال" });
+    expect(mockedGetRagService).toHaveBeenCalled();
+    expect(mockedCreateConversation).not.toHaveBeenCalled();
+    expect(mockedAppendMessage).not.toHaveBeenCalled();
+
+    const data = (await response.json()) as Record<string, unknown>;
+
+    expect(data).not.toHaveProperty("conversationId");
+    expect(data).not.toHaveProperty("messageId");
+
+    // The guest payload is the signed-in payload minus the two ids.
+    mockedGetCurrentUser.mockResolvedValue(user);
+    mockedCreateConversation.mockResolvedValue(conversation);
+
+    const signedInResponse = await POST(makeRequest({ query: "سؤال" }));
+    const signedInData = (await signedInResponse.json()) as Record<
+      string,
+      unknown
+    >;
+    const { conversationId, messageId, ...shared } = signedInData;
+
+    expect(conversationId).toBe("conv-1");
+    expect(messageId).toBeDefined();
+    expect(data).toEqual(shared);
+  });
+
+  it("returns 400 for a guest with an empty query", async () => {
+    mockedGetCurrentUser.mockResolvedValue(null);
+    mockAnswer();
+
+    const response = await POST(makeRequest({ query: "   " }));
+
+    expect(response.status).toBe(400);
     expect(mockedGetRagService).not.toHaveBeenCalled();
+    expect(mockedCreateConversation).not.toHaveBeenCalled();
+    expect(mockedAppendMessage).not.toHaveBeenCalled();
   });
 
   it("returns a bare 429 before any write or generation when over the limit", async () => {
@@ -152,7 +188,7 @@ describe("POST /api/chat", () => {
 
     const response = await POST(makeRequest({ query: "سؤال" }));
 
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(200);
     expect(mockedEnforceRateLimit).toHaveBeenCalledWith("chatIp", undefined);
   });
 

@@ -32,14 +32,25 @@ function buildCitationRecords(response: RagResponse) {
   }));
 }
 
+/** The answer payload shared by guest and signed-in responses. */
+function buildChatPayload(response: RagResponse) {
+  return {
+    answer: response.answer,
+    citations: response.citations,
+    citationsDegraded: response.citationsDegraded,
+    droppedCitationCount: response.droppedCitationCount,
+    droppedCitationIds: response.droppedCitationIds,
+    generation: response.generation,
+  };
+}
+
 export async function POST(request: Request) {
   try {
     const user = await getCurrentUser();
 
     // Generation is the costly operation: throttle before any conversation or
     // message write and before the RAG service is called. Signed-in callers get
-    // a per-user budget; everyone else gets a per-IP budget and still falls
-    // through to the existing 401.
+    // a per-user budget; everyone else gets a per-IP budget.
     const limited = await enforceRateLimit(
       user ? "chatUser" : "chatIp",
       user?.id,
@@ -49,13 +60,6 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: limited.error },
         { status: limited.status },
-      );
-    }
-
-    if (!user) {
-      return NextResponse.json(
-        { error: "يجب تسجيل الدخول للمحادثة." },
-        { status: 401 },
       );
     }
 
@@ -70,6 +74,16 @@ export async function POST(request: Request) {
         },
         { status: 400 },
       );
+    }
+
+    if (!user) {
+      const service = getRagService();
+
+      const response: RagResponse = await service.answer({ query });
+
+      // No conversation, message, RAG run or citation row for a guest: there
+      // is no user to own them and nothing to reconcile on a later visit.
+      return NextResponse.json(buildChatPayload(response));
     }
 
     const requestedConversationId =
@@ -145,12 +159,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       conversationId,
-      answer: response.answer,
-      citations: response.citations,
-      citationsDegraded: response.citationsDegraded,
-      droppedCitationCount: response.droppedCitationCount,
-      droppedCitationIds: response.droppedCitationIds,
-      generation: response.generation,
+      ...buildChatPayload(response),
       messageId: assistantMessage.id,
     });
   } catch (error) {
