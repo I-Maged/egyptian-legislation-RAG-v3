@@ -21,9 +21,5 @@ export function resolveAccess(
     }
   }
 
-  if (pathname === "/sign-in" && session) {
-    return "/";
-  }
-
   return null;
 }

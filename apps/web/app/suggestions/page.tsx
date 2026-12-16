@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getSuggestionPageData } from "@/app/actions/suggestions";
+import { getCurrentUser } from "@/lib/auth/session";
 import SuggestionForm, { type SuggestionLawOption } from "./suggestion-form";
 
 // Render per request: suggestions depend on the logged-in user and the live
@@ -7,6 +9,8 @@ import SuggestionForm, { type SuggestionLawOption } from "./suggestion-form";
 export const dynamic = "force-dynamic";
 
 export default async function SuggestionsPage() {
+  if (!(await getCurrentUser())) redirect("/sign-in");
+
   const { laws, suggestions } = await getSuggestionPageData();
   const lawOptions: SuggestionLawOption[] = laws.map((law) => ({
     id: law.id,
