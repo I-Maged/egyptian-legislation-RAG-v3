@@ -4,7 +4,7 @@ import { buildCorpusLine, type CorpusFacts } from "./corpus-line";
 
 const facts = (overrides: Partial<CorpusFacts> = {}): CorpusFacts => ({
   lawCount: 16,
-  indexedChunkCount: 3028,
+  indexedChunkCount: 802,
   evaluationQuestionCount: 200,
   verifiedCitationCount: 200,
   ...overrides,
@@ -31,7 +31,7 @@ describe("buildCorpusLine", () => {
     const large = buildCorpusLine(facts());
 
     expect(large).toContain(`${n(16)} قانونًا`);
-    expect(large).toContain(`${n(3028)} مادة مفهرسة`);
+    expect(large).toContain(`${n(802)} مادة مفهرسة`);
     expect(large).toContain(`${n(200)} سؤال`);
     expect(large).toContain(`${n(200)} استشهاد موثّق`);
   });
@@ -48,14 +48,14 @@ describe("buildCorpusLine", () => {
     );
 
     expect(line).toBe(
-      `تغطي قاعدة المعرفة ${n(16)} قانونًا و${n(3028)} مادة مفهرسة.`,
+      `تغطي قاعدة المعرفة ${n(16)} قانونًا و${n(802)} مادة مفهرسة.`,
     );
   });
 
   it("never prints a zero value and returns null when both clauses are empty", () => {
     const partial = buildCorpusLine(facts({ lawCount: 0, verifiedCitationCount: 0 }));
 
-    expect(partial).toContain(`${n(3028)} مادة مفهرسة`);
+    expect(partial).toContain(`${n(802)} مادة مفهرسة`);
     expect(partial).toContain(`${n(200)} سؤال`);
     expect(partial).not.toContain(`${n(0)} قانون`);
     expect(partial).not.toContain(`${n(0)} استشهاد`);

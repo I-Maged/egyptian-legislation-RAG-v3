@@ -8,6 +8,8 @@ import { DbRagRetriever } from "./retriever";
 import { createRagService } from "./service";
 
 const RUN_REAL_SMOKE = process.env.RUN_RAG_FINANCIAL_SMOKE === "1";
+const GENERATION_MODEL =
+  process.env.RAG_SMOKE_GENERATION_MODEL ?? "gemma4";
 const FINANCIAL_DOCUMENT_ID = "lawdoc_bdcbef44f3a8e375";
 
 describe.skipIf(!RUN_REAL_SMOKE)("RAG real Financial Law end-to-end smoke test", () => {
@@ -16,7 +18,7 @@ describe.skipIf(!RUN_REAL_SMOKE)("RAG real Financial Law end-to-end smoke test",
     const vectorRetriever = new PostgresVectorRetriever({ getChunksByIds });
     const retriever = new DbRagRetriever(embeddingProvider, vectorRetriever);
 
-    const generator = new OllamaGenerationProvider({ model: "gemma4:cloud" });
+    const generator = new OllamaGenerationProvider({ model: GENERATION_MODEL });
 
     const service = createRagService(retriever, generator, { topK: 5, candidateTopK: 20 });
     const query = "على أي أساس زمني تصدر الموازنة العامة للدولة؟";

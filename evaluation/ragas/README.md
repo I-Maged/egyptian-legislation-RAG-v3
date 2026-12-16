@@ -31,6 +31,18 @@ python -m venv .venv
 pip install -r evaluation/ragas/requirements.txt
 ```
 
+## Result provenance
+
+The published RAGAS numbers were produced with `gemma4:cloud` as the LLM,
+`bge-m3` embeddings, and RAGAS `0.4.3`: Labour on 2026-09-06, Financial on
+2026-09-08, and Personal Affairs on 2026-09-07.
+
+The TypeScript exporter now defaults to local `gemma4`
+(`RAGAS_GENERATION_MODEL`). The Python evaluator keeps
+`RAGAS_LLM_MODEL=gemma4:cloud` as its default; override it explicitly for a
+local run. Re-running without overrides is not expected to reproduce the
+published numbers.
+
 ## Ollama / OpenAI-compatible configuration
 
 Default:

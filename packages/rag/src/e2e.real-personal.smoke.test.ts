@@ -8,6 +8,8 @@ import { DbRagRetriever } from "./retriever";
 import { createRagService } from "./service";
 
 const RUN_REAL_SMOKE = process.env.RUN_RAG_PERSONAL_SMOKE === "1";
+const GENERATION_MODEL =
+  process.env.RAG_SMOKE_GENERATION_MODEL ?? "gemma4";
 
 describe.skipIf(!RUN_REAL_SMOKE)("RAG real Personal Affairs end-to-end smoke test", () => {
   it("retrieves from the active personal-affairs embedding index without a document filter", async () => {
@@ -15,7 +17,7 @@ describe.skipIf(!RUN_REAL_SMOKE)("RAG real Personal Affairs end-to-end smoke tes
     const vectorRetriever = new PostgresVectorRetriever({ getChunksByIds });
     const retriever = new DbRagRetriever(embeddingProvider, vectorRetriever);
 
-    const generator = new OllamaGenerationProvider({ model: "gemma4:cloud" });
+    const generator = new OllamaGenerationProvider({ model: GENERATION_MODEL });
 
     const service = createRagService(retriever, generator, { topK: 5, candidateTopK: 20 });
     const query = "خلال كم يوم يجب على الموثق إعلان المطلقة بوقوع الطلاق؟";

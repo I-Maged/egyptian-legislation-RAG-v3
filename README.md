@@ -2,7 +2,7 @@
 
 > **Experimental prototype, not legal advice.** Answers are grounded in the ingested corpus with article-level citations. Always verify against the governing article.
 
-Chat with Egyptian legislation (Labour, Financial, Personal-Affairs laws) in Arabic: retrieval-augmented generation over a Postgres + pgvector corpus, served by a Next.js app, with Ollama providing embeddings (`bge-m3`) and generation (`gemma4:cloud`).
+Chat with Egyptian legislation (Labour, Financial, Personal-Affairs laws) in Arabic: retrieval-augmented generation over a Postgres + pgvector corpus, served by a Next.js app, with Ollama providing embeddings (`bge-m3`) and generation (`gemma4` local by default).
 
 **Keywords:** Retrieval-Augmented Generation, Egyptian Law, Arabic NLP, Semantic Search, Vector Search, Legal QA, pgvector, Human-in-the-Loop.
 
@@ -129,7 +129,7 @@ flowchart TB
     WEB -. HITL suggestions / admin review .-> PG
 ```
 
-**Request path:** browser → Next.js → auth-guarded `/api/chat` → RAG service (`retrieve topK=10 → buildContext [1],[2] → generate → extractCitationIds`) → Postgres + pgvector, grounded by `bge-m3` embeddings and `gemma4:cloud` generation. Offline evaluation (internal benchmark + RAGAS) probes the same RAG service without changing prompts or chunking.
+**Request path:** browser → Next.js → auth-guarded `/api/chat` → RAG service (`retrieve topK=10 → buildContext [1],[2] → generate → extractCitationIds`) → Postgres + pgvector, grounded by `bge-m3` embeddings and `gemma4` generation (local default; the published evaluation used `gemma4:cloud`). Offline evaluation (internal benchmark + RAGAS) probes the same RAG service without changing prompts or chunking.
 
 ### 3.2 Ingestion → query data flow
 
@@ -311,12 +311,14 @@ Diagnostic: `bm25 65/5 | vector 70/0 | hybrid 70/0`.
 
 > Sources: [`paper/eval-score.md`](paper/eval-score.md), [`evaluation/Law-Evaluation-Pipeline.md`](evaluation/Law-Evaluation-Pipeline.md), [`evaluation/ragas/README.md`](evaluation/ragas/README.md).
 
+> **Result provenance.** The generation and RAGAS numbers in this section were produced with `gemma4:cloud` for generation and judging, `bge-m3` embeddings, and RAGAS `0.4.3`: Labour on 2026-09-06, Financial on 2026-09-08, and Personal Affairs on 2026-09-07. The code now defaults to the local `gemma4` model, so re-running without an explicit model override uses the local model and is not expected to reproduce these exact numbers. Retrieval-only metrics do not depend on the generation model.
+
 ### 5.1 Method (law-agnostic, production-identical)
 
 - Same RAG code, embeddings, chunking, and prompts evaluated against all three laws without change.
 - Gold: corrected overlays `labour-law-gold-corrections.ts`, `financial-law-gold-corrections.ts`, `personal-affairs-law-gold-corrections.ts` (drafts untouched).
 - Internal benchmark (`packages/evaluation/src/benchmarks/law-generation-benchmark.test.ts`): DB pgvector `topK=10` → retrieval metrics (`Recall@1/3/5/10`, `Precision@5/10`, `HitRate`, `MRR`, `nDCG@5/10`) → Ollama generation → internal LLM judging (`correctness`, `faithfulness`, `citationCorrectness`) → pass rate at `0.70`.
-- RAGAS (Python `ragas==0.4.3`, `packages/evaluation/src/ragas/export.ts` + `evaluation/ragas/run.py`): corrected gold, `RAG topK=10`, candidate `topK=40`, metadata-rich context; metrics `Faithfulness`, `AnswerRelevancy`, `ContextPrecisionWithoutReference`, `ContextRelevance`; claim-level diagnostic mirrors RAGAS 0.4.3 statement/verdict NLI at threshold `0.60`. Defaults `RAGAS_LLM_MODEL=gemma4:cloud`, `RAGAS_EMBEDDING_MODEL=bge-m3`.
+- RAGAS (Python `ragas==0.4.3`, `packages/evaluation/src/ragas/export.ts` + `evaluation/ragas/run.py`): corrected gold, `RAG topK=10`, candidate `topK=40`, metadata-rich context; metrics `Faithfulness`, `AnswerRelevancy`, `ContextPrecisionWithoutReference`, `ContextRelevance`; claim-level diagnostic mirrors RAGAS 0.4.3 statement/verdict NLI at threshold `0.60`. Export generation defaults to local `gemma4` (`RAGAS_GENERATION_MODEL`); the Python RAGAS LLM defaults to `RAGAS_LLM_MODEL=gemma4:cloud` unless overridden. `RAGAS_EMBEDDING_MODEL=bge-m3`.
 - Personal-Affairs scoping: each item scoped to its source `lawDocumentId` from gold chunk IDs (one `lawDocumentId`/request contract); multi-document items fail explicitly rather than leaking across the corpus.
 - Summary: `R@10 1.0000 / 0.9923 / 1.0000`, `MRR 0.8928 / 0.9044 / 0.9333`, `citationCorrectness 1.0` and `passRate 1.0` all laws, `RAGAS Faithfulness 0.9821 / 0.9765 / 0.9833`.
 

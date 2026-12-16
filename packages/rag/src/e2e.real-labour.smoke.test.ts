@@ -13,6 +13,8 @@ import { DbRagRetriever } from "./retriever";
 import { createRagService } from "./service";
 
 const RUN_REAL_SMOKE = process.env.RUN_RAG_LABOUR_SMOKE === "1";
+const GENERATION_MODEL =
+  process.env.RAG_SMOKE_GENERATION_MODEL ?? "gemma4";
 
 describe.skipIf(!RUN_REAL_SMOKE)(
   "RAG real Labour end-to-end smoke test",
@@ -69,7 +71,9 @@ describe.skipIf(!RUN_REAL_SMOKE)(
       // Real Ollama generation
       // ---------------------------------------------------------
 
-      const generator = new OllamaGenerationProvider({ model: "gemma4:cloud" });
+      const generator = new OllamaGenerationProvider({
+        model: GENERATION_MODEL,
+      });
 
       // ---------------------------------------------------------
       // RAG service
@@ -165,7 +169,7 @@ describe.skipIf(!RUN_REAL_SMOKE)(
       // Generation
       // ---------------------------------------------------------
 
-      expect(response.generation.model).toBe("gemma4:cloud");
+      expect(response.generation.model).toBe(GENERATION_MODEL);
       expect(response.generation.durationMs).toBeGreaterThanOrEqual(0);
     }, 120_000);
   },

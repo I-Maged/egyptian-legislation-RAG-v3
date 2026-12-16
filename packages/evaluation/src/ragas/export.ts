@@ -9,7 +9,7 @@ import type { RagasEvaluationDataset, RagasEvaluationRecord } from "./types";
 
 const TOP_K = positive(process.env.RAGAS_TOP_K, 10);
 const CANDIDATE_TOP_K = positive(process.env.RAGAS_CANDIDATE_TOP_K, Math.max(TOP_K * 4, TOP_K));
-const GENERATION_MODEL = process.env.RAGAS_GENERATION_MODEL ?? "gemma4:cloud";
+const GENERATION_MODEL = process.env.RAGAS_GENERATION_MODEL ?? "gemma4";
 
 function positive(value: string | undefined, fallback: number): number {
   const parsed = Number.parseInt(value ?? "", 10);

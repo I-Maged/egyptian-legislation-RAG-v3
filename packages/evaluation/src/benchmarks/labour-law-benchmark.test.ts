@@ -76,10 +76,10 @@ const EXPERIMENT_RESULTS_PATH = resolve(
 // const GENERATION_MODEL =
 //   process.env.LABOUR_LAW_GENERATION_MODEL ?? "gemma4:31b-cloud";
 const GENERATION_MODEL =
-  process.env.LABOUR_LAW_GENERATION_MODEL ?? "gemma4:cloud";
+  process.env.LABOUR_LAW_GENERATION_MODEL ?? "gemma4";
 
 // const JUDGE_MODEL =  process.env.LABOUR_LAW_JUDGE_MODEL ?? "nemotron-3-nano:30b-cloud";
-const JUDGE_MODEL = process.env.LABOUR_LAW_JUDGE_MODEL ?? "gemma4:cloud";
+const JUDGE_MODEL = process.env.LABOUR_LAW_JUDGE_MODEL ?? "gemma4";
 
 const GENERATION_CONCURRENCY = parsePositiveInteger(
   process.env.LABOUR_LAW_GENERATION_CONCURRENCY,

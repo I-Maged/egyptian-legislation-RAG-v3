@@ -4,6 +4,20 @@ This evaluation layer evaluates the same RAG implementation against Labour,
 Financial, and Personal Affairs Law without changing production retrieval,
 embeddings, chunking, or generation prompts.
 
+## Result provenance
+
+The published generation and RAGAS numbers were produced with `gemma4:cloud`
+for generation and judging, `bge-m3` embeddings, and RAGAS `0.4.3`:
+
+- Labour: 2026-09-06
+- Financial: 2026-09-08
+- Personal Affairs: 2026-09-07
+
+The code now defaults to the local `gemma4` model. Re-running without an
+explicit model override uses the local model and is not expected to reproduce
+those exact numbers. Retrieval-only metrics do not depend on the generation
+model.
+
 ## Gold data
 
 The benchmark always uses the corrected gold overlays:
