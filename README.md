@@ -2,7 +2,7 @@
 
 > **Experimental prototype, not legal advice.** Answers are grounded in the ingested corpus with article-level citations. Always verify against the governing article.
 
-Chat with Egyptian legislation (Labour, Financial, Personal-Affairs laws) in Arabic: retrieval-augmented generation over a Postgres + pgvector corpus, served by a Next.js app, with Ollama providing embeddings (`bge-m3`) and generation (`gemma4:cloud`).
+Chat with Egyptian legislation (Labour, Financial, Personal-Affairs laws) in Arabic: retrieval-augmented generation over a Postgres + pgvector corpus, served by a Next.js app, with Ollama providing embeddings (`bge-m3`) and generation (`gemma4` local by default).
 
 **Keywords:** Retrieval-Augmented Generation, Egyptian Law, Arabic NLP, Semantic Search, Vector Search, Legal QA, pgvector, Human-in-the-Loop.
 
@@ -129,7 +129,7 @@ flowchart TB
     WEB -. HITL suggestions / admin review .-> PG
 ```
 
-**Request path:** browser → Next.js → auth-guarded `/api/chat` → RAG service (`retrieve topK=10 → buildContext [1],[2] → generate → extractCitationIds`) → Postgres + pgvector, grounded by `bge-m3` embeddings and `gemma4:cloud` generation. Offline evaluation (internal benchmark + RAGAS) probes the same RAG service without changing prompts or chunking.
+**Request path:** browser → Next.js → auth-guarded `/api/chat` → RAG service (`retrieve topK=10 → buildContext [1],[2] → generate → extractCitationIds`) → Postgres + pgvector, grounded by `bge-m3` embeddings and `gemma4` generation (local default; the published evaluation used `gemma4:cloud`). Offline evaluation (internal benchmark + RAGAS) probes the same RAG service without changing prompts or chunking.
 
 ### 3.2 Ingestion → query data flow
 
@@ -298,7 +298,7 @@ Diagnostic: `bm25 59/6 | vector 65/0 | hybrid 65/0`.
 | system | R@1    | R@3    | R@5    | R@10   | P@5    | P@10   | MRR    | nDCG@5 | nDCG@10 |
 | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------- |
 | bm25   | 0.7500 | 0.8643 | 0.9071 | 0.9214 | 0.1829 | 0.0943 | 0.8213 | 0.8378 | 0.8423  |
-| vector | 0.8286 | 0.9714 | 0.9857 | 1.0000 | 0.2000 | 0.1014 | 0.9004 | 0.9220 | 0.9263  |
+| vector | 0.8714 | 1.0000 | 1.0000 | 1.0000 | 0.2114 | 0.1130 | 0.9333 | 0.9516 | 0.9516  |
 | hybrid | 0.8357 | 0.9214 | 0.9643 | 1.0000 | 0.1943 | 0.1014 | 0.8995 | 0.9092 | 0.9214  |
 
 Diagnostic: `bm25 65/5 | vector 70/0 | hybrid 70/0`.
@@ -309,16 +309,18 @@ Diagnostic: `bm25 65/5 | vector 70/0 | hybrid 70/0`.
 
 ## 5. Final Results & Evaluation
 
-> Sources: [`paper/eval-score.md`](paper/eval-score.md), [`evaluation/Law-Evaluation-Pipeline.md`](evaluation/Law-Evaluation-Pipeline.md), [`evaluation/ragas/README.md`](evaluation/ragas/README.md).
+> Sources: [`evaluation/Law-Evaluation-Pipeline.md`](evaluation/Law-Evaluation-Pipeline.md), [`evaluation/ragas/README.md`](evaluation/ragas/README.md).
+
+> **Result provenance.** The retrieval, generation, RAGAS, and claim-level diagnostic numbers published in this section were produced with `gemma4:cloud` for generation and judging, `bge-m3` embeddings, and RAGAS `0.4.3`. They come from the committed artifacts under `data/evaluation/financial-v3/`, `data/evaluation/labour-v3/`, and `data/evaluation/personal-affairs-v3/`: retrieval and internal generation from `experiment-results.json`, RAGAS metrics from `ragas-results.json`, and claim-level diagnostics from `ragas-faithfulness-diagnostics.json`. The published Labour rows come from `data/evaluation/labour-v3/`, not `data/evaluation/labour-law-v3/`. The code now defaults generation/export to the local `gemma4` model, so a run without an explicit model override uses the local model and is not expected to reproduce these exact numbers; the Python RAGAS evaluator still defaults to `RAGAS_LLM_MODEL=gemma4:cloud` unless overridden. Retrieval-only metrics do not depend on the generation model.
 
 ### 5.1 Method (law-agnostic, production-identical)
 
 - Same RAG code, embeddings, chunking, and prompts evaluated against all three laws without change.
 - Gold: corrected overlays `labour-law-gold-corrections.ts`, `financial-law-gold-corrections.ts`, `personal-affairs-law-gold-corrections.ts` (drafts untouched).
 - Internal benchmark (`packages/evaluation/src/benchmarks/law-generation-benchmark.test.ts`): DB pgvector `topK=10` → retrieval metrics (`Recall@1/3/5/10`, `Precision@5/10`, `HitRate`, `MRR`, `nDCG@5/10`) → Ollama generation → internal LLM judging (`correctness`, `faithfulness`, `citationCorrectness`) → pass rate at `0.70`.
-- RAGAS (Python `ragas==0.4.3`, `packages/evaluation/src/ragas/export.ts` + `evaluation/ragas/run.py`): corrected gold, `RAG topK=10`, candidate `topK=40`, metadata-rich context; metrics `Faithfulness`, `AnswerRelevancy`, `ContextPrecisionWithoutReference`, `ContextRelevance`; claim-level diagnostic mirrors RAGAS 0.4.3 statement/verdict NLI at threshold `0.60`. Defaults `RAGAS_LLM_MODEL=gemma4:cloud`, `RAGAS_EMBEDDING_MODEL=bge-m3`.
+- RAGAS (Python `ragas==0.4.3`, `packages/evaluation/src/ragas/export.ts` + `evaluation/ragas/run.py`): corrected gold, `RAG topK=10`, candidate `topK=40`, metadata-rich context; metrics `Faithfulness`, `AnswerRelevancy`, `ContextPrecisionWithoutReference`, `ContextRelevance`; claim-level diagnostic mirrors RAGAS 0.4.3 statement/verdict NLI at threshold `0.60`. Export generation defaults to local `gemma4` (`RAGAS_GENERATION_MODEL`); the Python RAGAS LLM defaults to `RAGAS_LLM_MODEL=gemma4:cloud` unless overridden. `RAGAS_EMBEDDING_MODEL=bge-m3`.
 - Personal-Affairs scoping: each item scoped to its source `lawDocumentId` from gold chunk IDs (one `lawDocumentId`/request contract); multi-document items fail explicitly rather than leaking across the corpus.
-- Summary: `R@10 1.0000 / 0.9923 / 1.0000`, `MRR 0.8928 / 0.9044 / 0.9333`, `citationCorrectness 1.0` and `passRate 1.0` all laws, `RAGAS Faithfulness 0.9821 / 0.9765 / 0.9833`.
+- Summary: `R@10 1.0000 / 0.9923 / 1.0000`, `MRR 0.8928 / 0.9044 / 0.9333`, `citationCorrectness 1.0` all laws, `passRate 0.9538 / 1.0000 / 1.0000`, `RAGAS Faithfulness 0.9821 / 0.9765 / 0.9833`.
 
 ### 5.2 Financial Law — 65 queries (`db-vector`)
 
@@ -332,7 +334,9 @@ Internal generation:
 
 | queries | correctness | faithfulness | citationCorrectness | passRate |
 | ------- | ----------- | ------------ | ------------------- | -------- |
-| 65      | 0.9831      | 0.9908       | 1.0000              | 1.0000   |
+| 65      | 0.9785      | 0.9846       | 1.0000              | 0.9538   |
+
+Pass rate is 62 of 65 queries.
 
 RAGAS:
 
@@ -386,7 +390,7 @@ RAGAS:
 
 Claim-level diagnostic: Faithfulness `0.9833`, low `1`, threshold `0.60`.
 
-**Reading the results:** retrieval + grounding are strong (near-perfect `R@10`, perfect citation/pass); `Answer Relevancy` is the lowest RAGAS axis — future work on directness/completeness/context sizing. Artifacts: `data/evaluation/<law>-v3/{ragas-dataset,ragas-results,experiment-results}.json`.
+**Reading the results:** retrieval + grounding are strong (near-perfect `R@10`, perfect citation correctness, and pass rates of `0.9538 / 1.0000 / 1.0000` for Financial / Labour / Personal Affairs); `Answer Relevancy` is the lowest RAGAS axis — future work on directness/completeness/context sizing. Artifacts: `data/evaluation/<law>-v3/{ragas-dataset,ragas-results,ragas-faithfulness-diagnostics,experiment-results}.json`.
 
 ---
 

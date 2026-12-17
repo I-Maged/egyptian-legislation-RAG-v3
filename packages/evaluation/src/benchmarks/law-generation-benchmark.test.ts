@@ -21,8 +21,8 @@ import { describe, it } from "vitest";
 const RUN = process.env.RUN_LAW_GENERATION_BENCHMARK === "1";
 const LAW_ID = parseLawId(process.env.EVALUATION_LAW ?? "financial");
 const GENERATION_MODEL =
-  process.env.EVALUATION_GENERATION_MODEL ?? "gemma4:cloud";
-const JUDGE_MODEL = process.env.EVALUATION_JUDGE_MODEL ?? "gemma4:cloud";
+  process.env.EVALUATION_GENERATION_MODEL ?? "gemma4";
+const JUDGE_MODEL = process.env.EVALUATION_JUDGE_MODEL ?? "gemma4";
 const GENERATION_CONCURRENCY = positive(
   process.env.EVALUATION_GENERATION_CONCURRENCY,
   3,

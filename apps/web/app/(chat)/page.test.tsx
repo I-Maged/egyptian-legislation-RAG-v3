@@ -23,8 +23,8 @@ const n = (value: number) => value.toLocaleString("ar-EG");
 function analytics(overrides: Record<string, unknown> = {}) {
   return {
     lawCount: 16,
-    chunkCount: 3028,
-    embeddingCount: 3028,
+    chunkCount: 802,
+    embeddingCount: 450,
     unembeddedChunks: 0,
     laws: [],
     ...overrides,
@@ -45,9 +45,23 @@ describe("home page", () => {
     const line = screen.getByText(/تغطي قاعدة المعرفة/);
 
     expect(line).toHaveTextContent(`${n(16)} قانونًا`);
-    expect(line).toHaveTextContent(`${n(3028)} مادة مفهرسة`);
+    expect(line).toHaveTextContent(`${n(450)} مادة مفهرسة`);
+    expect(line).not.toHaveTextContent(n(802));
     expect(line).toHaveTextContent(`ومجموعة التقييم ${n(200)} سؤال`);
     expect(line).toHaveTextContent(`${n(200)} استشهاد موثّق.`);
+  });
+
+  it("reads embeddingCount, not chunkCount, for the indexed material count", async () => {
+    mockedGetCorpusAnalytics.mockResolvedValue(
+      analytics({ chunkCount: 802, embeddingCount: 450 }),
+    );
+
+    render(await HomePage());
+
+    const line = screen.getByText(/تغطي قاعدة المعرفة/);
+
+    expect(line).toHaveTextContent(`${n(450)} مادة مفهرسة`);
+    expect(line).not.toHaveTextContent(n(802));
   });
 
   it("drops the corpus clause when the database has no laws or chunks", async () => {

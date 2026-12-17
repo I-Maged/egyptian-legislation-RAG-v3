@@ -31,6 +31,22 @@ python -m venv .venv
 pip install -r evaluation/ragas/requirements.txt
 ```
 
+## Result provenance
+
+The published RAGAS numbers were produced with `gemma4:cloud` as the LLM,
+`bge-m3` embeddings, and RAGAS `0.4.3`. They come from `ragas-results.json`
+under `data/evaluation/financial-v3/`, `data/evaluation/labour-v3/`, and
+`data/evaluation/personal-affairs-v3/`; claim-level diagnostics come from
+`ragas-faithfulness-diagnostics.json` in the same directories. The published
+Labour row comes from `data/evaluation/labour-v3/`, not
+`data/evaluation/labour-law-v3/`.
+
+The TypeScript exporter now defaults to local `gemma4`
+(`RAGAS_GENERATION_MODEL`). The Python evaluator keeps
+`RAGAS_LLM_MODEL=gemma4:cloud` as its default; override it explicitly for a
+local run. Re-running without overrides is not expected to reproduce the
+published numbers.
+
 ## Ollama / OpenAI-compatible configuration
 
 Default:
@@ -68,7 +84,7 @@ python evaluation/ragas/run.py --concurrency 3
 Results are written to:
 
 ```text
-data/evaluation/labour-law-v3/ragas-results.json
+data/evaluation/labour-v3/ragas-results.json
 ```
 
 Claim-level faithfulness diagnostics can be generated with:
@@ -80,7 +96,7 @@ npm run ragas:diagnose-faithfulness
 They are written to:
 
 ```text
-data/evaluation/labour-law-v3/ragas-faithfulness-diagnostics.json
+data/evaluation/labour-v3/ragas-faithfulness-diagnostics.json
 ```
 
 ## Law-agnostic evaluation pipeline (v3)

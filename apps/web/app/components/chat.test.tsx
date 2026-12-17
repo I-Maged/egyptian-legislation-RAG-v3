@@ -903,7 +903,7 @@ describe("Guest answers", () => {
 describe("First impression", () => {
   const corpusFacts = {
     lawCount: 16,
-    indexedChunkCount: 3028,
+    indexedChunkCount: 802,
     evaluationQuestionCount: 200,
     verifiedCitationCount: 200,
   };
