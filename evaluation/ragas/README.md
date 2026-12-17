@@ -84,7 +84,7 @@ python evaluation/ragas/run.py --concurrency 3
 Results are written to:
 
 ```text
-data/evaluation/labour-law-v3/ragas-results.json
+data/evaluation/labour-v3/ragas-results.json
 ```
 
 Claim-level faithfulness diagnostics can be generated with:
@@ -96,7 +96,7 @@ npm run ragas:diagnose-faithfulness
 They are written to:
 
 ```text
-data/evaluation/labour-law-v3/ragas-faithfulness-diagnostics.json
+data/evaluation/labour-v3/ragas-faithfulness-diagnostics.json
 ```
 
 ## Law-agnostic evaluation pipeline (v3)

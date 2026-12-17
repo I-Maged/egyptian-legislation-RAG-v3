@@ -1,9 +1,5 @@
 # RAGAS Controlled Experiment — Context Alignment + Top-K 10
 
-Produced on 2026-09-06 with `gemma4:cloud` for generation/judging, `bge-m3`
-embeddings, and RAGAS `0.4.3`. The code default is now local `gemma4`; an
-unqualified re-run will not reproduce these numbers.
-
 ## Purpose
 
 Test whether the previous RAGAS faithfulness score was depressed by an evaluation-context mismatch rather than by a change in the RAG system itself.

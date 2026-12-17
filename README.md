@@ -298,7 +298,7 @@ Diagnostic: `bm25 59/6 | vector 65/0 | hybrid 65/0`.
 | system | R@1    | R@3    | R@5    | R@10   | P@5    | P@10   | MRR    | nDCG@5 | nDCG@10 |
 | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------- |
 | bm25   | 0.7500 | 0.8643 | 0.9071 | 0.9214 | 0.1829 | 0.0943 | 0.8213 | 0.8378 | 0.8423  |
-| vector | 0.8286 | 0.9714 | 0.9857 | 1.0000 | 0.2000 | 0.1014 | 0.9004 | 0.9220 | 0.9263  |
+| vector | 0.8714 | 1.0000 | 1.0000 | 1.0000 | 0.2114 | 0.1130 | 0.9333 | 0.9516 | 0.9516  |
 | hybrid | 0.8357 | 0.9214 | 0.9643 | 1.0000 | 0.1943 | 0.1014 | 0.8995 | 0.9092 | 0.9214  |
 
 Diagnostic: `bm25 65/5 | vector 70/0 | hybrid 70/0`.
@@ -309,7 +309,7 @@ Diagnostic: `bm25 65/5 | vector 70/0 | hybrid 70/0`.
 
 ## 5. Final Results & Evaluation
 
-> Sources: [`paper/eval-score.md`](paper/eval-score.md), [`evaluation/Law-Evaluation-Pipeline.md`](evaluation/Law-Evaluation-Pipeline.md), [`evaluation/ragas/README.md`](evaluation/ragas/README.md).
+> Sources: [`evaluation/Law-Evaluation-Pipeline.md`](evaluation/Law-Evaluation-Pipeline.md), [`evaluation/ragas/README.md`](evaluation/ragas/README.md).
 
 > **Result provenance.** The retrieval, generation, RAGAS, and claim-level diagnostic numbers published in this section were produced with `gemma4:cloud` for generation and judging, `bge-m3` embeddings, and RAGAS `0.4.3`. They come from the committed artifacts under `data/evaluation/financial-v3/`, `data/evaluation/labour-v3/`, and `data/evaluation/personal-affairs-v3/`: retrieval and internal generation from `experiment-results.json`, RAGAS metrics from `ragas-results.json`, and claim-level diagnostics from `ragas-faithfulness-diagnostics.json`. The published Labour rows come from `data/evaluation/labour-v3/`, not `data/evaluation/labour-law-v3/`. The code now defaults generation/export to the local `gemma4` model, so a run without an explicit model override uses the local model and is not expected to reproduce these exact numbers; the Python RAGAS evaluator still defaults to `RAGAS_LLM_MODEL=gemma4:cloud` unless overridden. Retrieval-only metrics do not depend on the generation model.
 
