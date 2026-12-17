@@ -7,11 +7,13 @@ embeddings, chunking, or generation prompts.
 ## Result provenance
 
 The published generation and RAGAS numbers were produced with `gemma4:cloud`
-for generation and judging, `bge-m3` embeddings, and RAGAS `0.4.3`:
-
-- Labour: 2026-09-06
-- Financial: 2026-09-08
-- Personal Affairs: 2026-09-07
+for generation and judging, `bge-m3` embeddings, and RAGAS `0.4.3`. They come
+from the committed artifacts under `data/evaluation/financial-v3/`,
+`data/evaluation/labour-v3/`, and `data/evaluation/personal-affairs-v3/`:
+retrieval and internal generation from `experiment-results.json`, RAGAS
+metrics from `ragas-results.json`, and claim-level diagnostics from
+`ragas-faithfulness-diagnostics.json`. The published Labour numbers come from
+`data/evaluation/labour-v3/`, not `data/evaluation/labour-law-v3/`.
 
 The code now defaults to the local `gemma4` model. Re-running without an
 explicit model override uses the local model and is not expected to reproduce

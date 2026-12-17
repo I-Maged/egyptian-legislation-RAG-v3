@@ -34,8 +34,12 @@ pip install -r evaluation/ragas/requirements.txt
 ## Result provenance
 
 The published RAGAS numbers were produced with `gemma4:cloud` as the LLM,
-`bge-m3` embeddings, and RAGAS `0.4.3`: Labour on 2026-09-06, Financial on
-2026-09-08, and Personal Affairs on 2026-09-07.
+`bge-m3` embeddings, and RAGAS `0.4.3`. They come from `ragas-results.json`
+under `data/evaluation/financial-v3/`, `data/evaluation/labour-v3/`, and
+`data/evaluation/personal-affairs-v3/`; claim-level diagnostics come from
+`ragas-faithfulness-diagnostics.json` in the same directories. The published
+Labour row comes from `data/evaluation/labour-v3/`, not
+`data/evaluation/labour-law-v3/`.
 
 The TypeScript exporter now defaults to local `gemma4`
 (`RAGAS_GENERATION_MODEL`). The Python evaluator keeps
