@@ -17,33 +17,35 @@ export default async function LawsPage() {
         <Link href="/admin/laws/new">+ Add Law</Link>
       </div>
 
-      <table className="data-table data-table--laws">
-        <thead>
-          <tr>
-            <th align="left">Law</th>
-            <th align="left">Number</th>
-            <th align="left">Year</th>
-            <th align="right">Articles</th>
-            <th />
-          </tr>
-        </thead>
-
-        <tbody>
-          {laws.map((law) => (
-            <tr key={law.id}>
-              <td>{law.lawName}</td>
-              <td>{law.lawNumber ?? "-"}</td>
-              <td>{law.year ?? "-"}</td>
-
-              <td align="right">{law._count.chunks}</td>
-
-              <td align="right">
-                <Link href={`/admin/laws/${law.id}`}>Edit</Link>
-              </td>
+      <div className="table-scroll">
+        <table className="data-table data-table--laws">
+          <thead>
+            <tr>
+              <th align="left">Law</th>
+              <th align="left">Number</th>
+              <th align="left">Year</th>
+              <th align="right">Articles</th>
+              <th />
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+
+          <tbody>
+            {laws.map((law) => (
+              <tr key={law.id}>
+                <td data-label="Law">{law.lawName}</td>
+                <td data-label="Number">{law.lawNumber ?? "-"}</td>
+                <td data-label="Year">{law.year ?? "-"}</td>
+
+                <td data-label="Articles" align="right">{law._count.chunks}</td>
+
+                <td data-label="Edit" align="right">
+                  <Link href={`/admin/laws/${law.id}`}>Edit</Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </main>
   );
 }

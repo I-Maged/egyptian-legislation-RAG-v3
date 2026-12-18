@@ -1,10 +1,10 @@
-type ChatBody = {
+export type ChatBody = {
   query?: unknown;
   lawDocumentId?: unknown;
   conversationId?: unknown;
 };
 
-type Citation = {
+export type Citation = {
   id: string;
   chunkId: string;
   lawName: string;
@@ -18,9 +18,9 @@ type Citation = {
   pageEnd: number | null;
 };
 
-type MessageFeedbackType = "POSITIVE" | "NEGATIVE";
+export type MessageFeedbackType = "POSITIVE" | "NEGATIVE";
 
-type Message = {
+export type Message = {
   id: string;
   role: "user" | "assistant";
   content: string;

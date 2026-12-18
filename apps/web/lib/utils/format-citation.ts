@@ -1,3 +1,5 @@
+import type { Citation } from "@/app/types/types";
+
 export function formatCitation(citation: Citation) {
   const law =
     citation.lawNumber && citation.year

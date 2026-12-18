@@ -1,60 +1,95 @@
 "use client";
 
-import Link from "next/link";
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
+  useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
-
-import { signOut } from "@/app/actions/auth";
-
-import { useUser } from "./user-provider";
 
 export type NavbarAction = {
   onClick: () => void;
   disabled?: boolean;
 } | null;
 
-export type NavbarToggle = {
-  onClick: () => void;
-  active?: boolean;
-  disabled?: boolean;
+/** Chat-owned state the global sidebar needs to render the history section. */
+export type SidebarHistory = {
+  activeId: string | null;
+  refreshKey: number;
+  onDeleted?: (id: string) => void;
+  onSelect: (id: string) => void;
 } | null;
+
+type SidebarControls = {
+  open: boolean;
+  toggle: () => void;
+  close: () => void;
+  menuButtonRef: RefObject<HTMLButtonElement | null>;
+};
+
+const DEFAULT_MENU_BUTTON_REF: RefObject<HTMLButtonElement | null> = {
+  current: null,
+};
+
+const NavbarActionContext = createContext<NavbarAction>(null);
 
 const NavbarSetterContext = createContext<(action: NavbarAction) => void>(
   () => {},
 );
 
-const NavbarActionContext = createContext<NavbarAction>(null);
+const SidebarControlsContext = createContext<SidebarControls>({
+  open: false,
+  toggle: () => {},
+  close: () => {},
+  menuButtonRef: DEFAULT_MENU_BUTTON_REF,
+});
 
-const NavbarToggleSetterContext = createContext<(toggle: NavbarToggle) => void>(
-  () => {},
-);
+const SidebarHistoryContext = createContext<SidebarHistory>(null);
 
-const NavbarToggleContext = createContext<NavbarToggle>(null);
+const SidebarHistorySetterContext = createContext<
+  (history: SidebarHistory) => void
+>(() => {});
 
+/**
+ * Holds the shared navigation state: the drawer, the page-owned "new chat"
+ * action and chat history registration.
+ */
 export function NavbarProvider({ children }: { children: ReactNode }) {
   const [action, setAction] = useState<NavbarAction>(null);
-  const [toggle, setToggle] = useState<NavbarToggle>(null);
+  const [history, setHistory] = useState<SidebarHistory>(null);
+  const [open, setOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  const toggle = useCallback(() => setOpen((value) => !value), []);
+  const close = useCallback(() => setOpen(false), []);
+
+  const controls = useMemo(
+    () => ({ open, toggle, close, menuButtonRef }),
+    [open, toggle, close],
+  );
 
   return (
     <NavbarActionContext.Provider value={action}>
       <NavbarSetterContext.Provider value={setAction}>
-        <NavbarToggleContext.Provider value={toggle}>
-          <NavbarToggleSetterContext.Provider value={setToggle}>
-            {children}
-          </NavbarToggleSetterContext.Provider>
-        </NavbarToggleContext.Provider>
+        <SidebarControlsContext.Provider value={controls}>
+          <SidebarHistoryContext.Provider value={history}>
+            <SidebarHistorySetterContext.Provider value={setHistory}>
+              {children}
+            </SidebarHistorySetterContext.Provider>
+          </SidebarHistoryContext.Provider>
+        </SidebarControlsContext.Provider>
       </NavbarSetterContext.Provider>
     </NavbarActionContext.Provider>
   );
 }
 
 /**
- * Lets a page control the navbar's action button (e.g. "new chat").
+ * Lets a page control the sidebar's "new chat" action.
  * Pass null to fall back to the default link behavior.
  */
 export function useNavbarAction(action: NavbarAction) {
@@ -72,102 +107,72 @@ export function useNavbarAction(action: NavbarAction) {
 }
 
 /**
- * Lets a page register a secondary toggle button (e.g. conversations sidebar).
- * Pass null to hide the button.
+ * Lets the chat page publish the state needed by the sidebar's history
+ * section. Only the individual values are dependencies so an inline object
+ * does not re-register on every render.
  */
-export function useNavbarSecondaryToggle(toggle: NavbarToggle) {
-  const setToggle = useContext(NavbarToggleSetterContext);
-  const onClick = toggle?.onClick;
-  const active = toggle?.active;
-  const disabled = toggle?.disabled;
+export function useSidebarHistory(history: SidebarHistory) {
+  const setHistory = useContext(SidebarHistorySetterContext);
+  const hasHistory = history !== null;
+  const activeId = history?.activeId ?? null;
+  const refreshKey = history?.refreshKey ?? 0;
+  const onDeleted = history?.onDeleted;
+  const onSelect = history?.onSelect;
 
   useEffect(() => {
-    if (!onClick) return;
+    if (!hasHistory || !onSelect) return;
 
-    setToggle({ onClick, active, disabled });
+    setHistory({ activeId, refreshKey, onDeleted, onSelect });
+  }, [setHistory, hasHistory, activeId, refreshKey, onDeleted, onSelect]);
 
-    return () => setToggle(null);
-  }, [setToggle, onClick, active, disabled]);
+  // Clear only when the registering page unmounts, not on every value change,
+  // so the history list is not torn down and refetched unnecessarily.
+  useEffect(() => () => setHistory(null), [setHistory]);
 }
 
+export function useNavbarActionValue() {
+  return useContext(NavbarActionContext);
+}
+
+export function useSidebarControls() {
+  return useContext(SidebarControlsContext);
+}
+
+export function useSidebarHistoryValue() {
+  return useContext(SidebarHistoryContext);
+}
+
+/** Slim app bar: the only control is the button that opens the sidebar. */
 export default function Navbar() {
-  const action = useContext(NavbarActionContext);
-  const secondaryToggle = useContext(NavbarToggleContext);
-  const { user } = useUser();
+  const { open, toggle, menuButtonRef } = useSidebarControls();
 
   return (
     <header className="topbar">
+      <button
+        ref={menuButtonRef}
+        type="button"
+        className="menu-toggle"
+        aria-label="القائمة"
+        aria-expanded={open}
+        aria-controls="app-sidebar"
+        onClick={toggle}
+      >
+        <span className="menu-toggle-face" aria-hidden="true">
+          <span className="menu-toggle-bars">
+            <span />
+            <span />
+            <span />
+          </span>
+        </span>
+      </button>
       <div className="brand">
         <div className="brand-mark">ق</div>
-        <div>
+        <div className="brand-text">
           <div className="brand-title">المساعد القانوني المصري</div>
-          <div className="brand-subtitle">محادثة تجريبية للتشريعات المصرية</div>
+          <div className="brand-subtitle">
+            محادثة تجريبية للتشريعات المصرية
+          </div>
         </div>
-      </div>
-      <div className="nav-actions">
-        {secondaryToggle && (
-          <button
-            type="button"
-            className={`sidebar-nav-toggle${
-              secondaryToggle.active ? " sidebar-nav-toggle--active" : ""
-            }`}
-            aria-expanded={secondaryToggle.active ?? false}
-            onClick={secondaryToggle.onClick}
-            disabled={secondaryToggle.disabled}
-          >
-            المحادثات
-          </button>
-        )}
-        {action ? (
-          <button
-            className="new-chat"
-            onClick={action.onClick}
-            disabled={action.disabled}
-          >
-            محادثة جديدة
-          </button>
-        ) : (
-          <Link href="/" className="new-chat">
-            محادثة جديدة
-          </Link>
-        )}
-        {user?.role === "ADMIN" && (
-          <Link
-            href="/admin/suggestions"
-            className="auth-btn auth-btn--secondary"
-          >
-            مراجعة الاقتراحات
-          </Link>
-        )}
-        {user?.role === "ADMIN" && (
-          <Link href="/admin" className="auth-btn auth-btn--secondary">
-            احصاءات
-          </Link>
-        )}
-        {user?.role === "USER" && (
-          <Link href="/suggestions" className="auth-btn auth-btn--secondary">
-            اقتراح تعديل
-          </Link>
-        )}
-        {user ? (
-          <>
-            <span className="nav-user" title={user.email}>
-              {user.name ?? user.email}
-              <span className="nav-user-role">
-                {user.role === "ADMIN" ? "مسؤول" : "مستخدم"}
-              </span>
-            </span>
-            <form action={signOut}>
-              <button type="submit" className="auth-btn auth-btn--secondary">
-                تسجيل الخروج
-              </button>
-            </form>
-          </>
-        ) : (
-          <Link href="/sign-in" className="auth-btn">
-            تسجيل الدخول
-          </Link>
-        )}
       </div>
     </header>
   );

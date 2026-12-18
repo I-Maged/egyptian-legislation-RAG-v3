@@ -11,6 +11,8 @@ import {
   getConversationOwnership,
 } from "@egyptian-law/db";
 
+import type { ChatBody } from "@/app/types/types";
+
 import { deriveChatTitle } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
 import { enforceRateLimit } from "@/lib/rate-limit";
