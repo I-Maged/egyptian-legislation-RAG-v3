@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { signOut } from "@/app/actions/auth";
@@ -9,24 +9,59 @@ import { signOut } from "@/app/actions/auth";
 import ConversationsSidebar from "./conversations-sidebar";
 import {
   useNavbarActionValue,
-  usePendingConversation,
   useSidebarControls,
   useSidebarHistoryValue,
 } from "./navbar";
 import { useUser } from "./user-provider";
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  '[tabindex]:not([tabindex="-1"])',
+].join(",");
+
+/** Inert every page-level sibling of the drawer; restore prior state on close. */
+function makePageInert(drawer: HTMLElement, backdrop: HTMLElement | null) {
+  const undo: Array<() => void> = [];
+  let node: Element | null = drawer;
+
+  while (node && node !== document.body) {
+    const parent = node.parentElement;
+    if (!parent) break;
+
+    for (const sibling of Array.from(parent.children)) {
+      if (sibling === node || sibling === backdrop) continue;
+      if (node.contains(sibling) || sibling.contains(node)) continue;
+      if (!(sibling instanceof HTMLElement)) continue;
+
+      const hadInert = sibling.hasAttribute("inert");
+      sibling.setAttribute("inert", "");
+      undo.push(() => {
+        if (!hadInert) sibling.removeAttribute("inert");
+      });
+    }
+
+    node = parent;
+  }
+
+  return () => undo.forEach((restore) => restore());
+}
 
 /**
  * Single navigation drawer for the whole app: links first, chat history
  * second. Rendered once in the root layout so every page shares it.
  */
 export default function Sidebar() {
-  const { open, close } = useSidebarControls();
+  const { open, close, menuButtonRef } = useSidebarControls();
   const action = useNavbarActionValue();
   const history = useSidebarHistoryValue();
-  const { request } = usePendingConversation();
   const { user } = useUser();
   const pathname = usePathname();
-  const router = useRouter();
+  const drawerRef = useRef<HTMLElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
 
@@ -38,13 +73,60 @@ export default function Sidebar() {
   useEffect(() => {
     if (open) {
       wasOpen.current = true;
+      const drawer = drawerRef.current;
+
       closeButtonRef.current?.focus();
 
       const previousOverflow = document.body.style.overflow;
       document.body.style.overflow = "hidden";
+      const restoreInert = drawer
+        ? makePageInert(drawer, backdropRef.current)
+        : () => {};
+
+      function getFocusables(): HTMLElement[] {
+        if (!drawer) return [];
+
+        return Array.from(
+          drawer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+        ).filter(
+          (element) =>
+            !element.hasAttribute("disabled") &&
+            !element.closest("[inert]") &&
+            element.getAttribute("aria-hidden") !== "true",
+        );
+      }
 
       function handleKeyDown(event: KeyboardEvent) {
-        if (event.key === "Escape") close();
+        if (event.key === "Escape") {
+          close();
+          return;
+        }
+
+        if (event.key !== "Tab") return;
+
+        const focusables = getFocusables();
+        const first = focusables[0];
+        if (!first || !drawer) return;
+
+        const active = document.activeElement;
+
+        // Focus can arrive from the page behind the drawer (e.g. the toggle).
+        // Take it back to the top rather than letting the browser wander off.
+        if (!active || !drawer.contains(active)) {
+          event.preventDefault();
+          first.focus();
+          return;
+        }
+
+        const last = focusables[focusables.length - 1]!;
+
+        if (event.shiftKey && active === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
 
       window.addEventListener("keydown", handleKeyDown);
@@ -52,23 +134,19 @@ export default function Sidebar() {
       return () => {
         window.removeEventListener("keydown", handleKeyDown);
         document.body.style.overflow = previousOverflow;
+        restoreInert();
       };
     }
 
     if (wasOpen.current) {
       wasOpen.current = false;
-      document.querySelector<HTMLButtonElement>(".menu-toggle")?.focus();
+      menuButtonRef.current?.focus();
     }
-  }, [open, close]);
+  }, [open, close, menuButtonRef]);
 
   function handleSelectConversation(id: string) {
-    request(id);
-
-    // Chat is not mounted outside the home page, so hand the selection over
-    // and navigate; Chat consumes the pending id when it mounts.
-    if (pathname !== "/") {
-      router.push("/");
-    }
+    history?.onSelect(id);
+    close();
   }
 
   function closeAfterAction(onClick?: () => void) {
@@ -79,14 +157,18 @@ export default function Sidebar() {
   return (
     <>
       <div
+        ref={backdropRef}
         className={`sidebar-backdrop${open ? " sidebar-backdrop--open" : ""}`}
         aria-hidden="true"
         onClick={close}
       />
       <aside
+        ref={drawerRef}
         id="app-sidebar"
         className={`app-sidebar${open ? " app-sidebar--open" : ""}`}
         aria-label="القائمة الرئيسية"
+        role={open ? "dialog" : undefined}
+        aria-modal={open ? true : undefined}
         aria-hidden={!open}
         inert={!open}
       >
@@ -104,7 +186,9 @@ export default function Sidebar() {
             aria-label="إغلاق القائمة"
             onClick={close}
           >
-            ×
+            <span className="sidebar-close-face" aria-hidden="true">
+              ×
+            </span>
           </button>
         </div>
 
@@ -176,17 +260,14 @@ export default function Sidebar() {
           </nav>
 
           {history && (
-            <section
-              className="sidebar-section sidebar-section--history"
-              aria-label="سجل المحادثات"
-            >
+            <div className="sidebar-section sidebar-section--history">
               <ConversationsSidebar
                 activeId={history.activeId}
                 onSelect={handleSelectConversation}
                 onDeleted={history.onDeleted}
                 refreshKey={history.refreshKey}
               />
-            </section>
+            </div>
           )}
         </div>
       </aside>

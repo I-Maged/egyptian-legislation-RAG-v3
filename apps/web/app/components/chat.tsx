@@ -30,11 +30,7 @@ import { textDirection } from "@/lib/utils/text-direction";
 
 import { FeedbackControls } from "./feedback-controls";
 import { MessageContent } from "./chat-message-content";
-import {
-  useNavbarAction,
-  usePendingConversation,
-  useSidebarHistory,
-} from "./navbar";
+import { useNavbarAction, useSidebarHistory } from "./navbar";
 import { useUser } from "./user-provider";
 
 /** Names the exact markers the server could not tie to a source, or flags a total drop. */
@@ -217,10 +213,6 @@ export default function Chat({
   const [activeCitation, setActiveCitation] = useState<Citation | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const chatAreaRef = useRef<HTMLElement>(null);
-  const {
-    id: pendingConversationId,
-    consume: consumePendingConversation,
-  } = usePendingConversation();
 
   const handleNewChat = useCallback(() => {
     setMessages([]);
@@ -239,12 +231,6 @@ export default function Chat({
     },
     [conversationId],
   );
-
-  useSidebarHistory({
-    activeId: conversationId,
-    refreshKey,
-    onDeleted: handleDeleteConversation,
-  });
 
   const handleSelectConversation = useCallback(
     async (id: string) => {
@@ -270,19 +256,12 @@ export default function Chat({
     [loading],
   );
 
-  // A history item selected from another page arrives here once Chat mounts.
-  useEffect(() => {
-    if (!pendingConversationId || loading) return;
-
-    const id = pendingConversationId;
-    consumePendingConversation();
-    void handleSelectConversation(id);
-  }, [
-    pendingConversationId,
-    loading,
-    consumePendingConversation,
-    handleSelectConversation,
-  ]);
+  useSidebarHistory({
+    activeId: conversationId,
+    refreshKey,
+    onDeleted: handleDeleteConversation,
+    onSelect: handleSelectConversation,
+  });
 
   useEffect(() => {
     if (!activeCitation) return;

@@ -6,8 +6,10 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 
 export type NavbarAction = {
@@ -20,18 +22,18 @@ export type SidebarHistory = {
   activeId: string | null;
   refreshKey: number;
   onDeleted?: (id: string) => void;
+  onSelect: (id: string) => void;
 } | null;
 
 type SidebarControls = {
   open: boolean;
   toggle: () => void;
   close: () => void;
+  menuButtonRef: RefObject<HTMLButtonElement | null>;
 };
 
-type PendingConversation = {
-  id: string | null;
-  request: (id: string) => void;
-  consume: () => void;
+const DEFAULT_MENU_BUTTON_REF: RefObject<HTMLButtonElement | null> = {
+  current: null,
 };
 
 const NavbarActionContext = createContext<NavbarAction>(null);
@@ -44,6 +46,7 @@ const SidebarControlsContext = createContext<SidebarControls>({
   open: false,
   toggle: () => {},
   close: () => {},
+  menuButtonRef: DEFAULT_MENU_BUTTON_REF,
 });
 
 const SidebarHistoryContext = createContext<SidebarHistory>(null);
@@ -52,50 +55,22 @@ const SidebarHistorySetterContext = createContext<
   (history: SidebarHistory) => void
 >(() => {});
 
-const PendingConversationContext = createContext<PendingConversation>({
-  id: null,
-  request: () => {},
-  consume: () => {},
-});
-
 /**
  * Holds the shared navigation state: the drawer, the page-owned "new chat"
- * action, chat history registration, and a hand-off for selecting a
- * conversation from a page where Chat is not mounted.
+ * action and chat history registration.
  */
 export function NavbarProvider({ children }: { children: ReactNode }) {
   const [action, setAction] = useState<NavbarAction>(null);
   const [history, setHistory] = useState<SidebarHistory>(null);
   const [open, setOpen] = useState(false);
-  const [pendingConversationId, setPendingConversationId] = useState<
-    string | null
-  >(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   const toggle = useCallback(() => setOpen((value) => !value), []);
   const close = useCallback(() => setOpen(false), []);
 
-  const requestConversation = useCallback((id: string) => {
-    setPendingConversationId(id);
-    setOpen(false);
-  }, []);
-
-  const consumePendingConversation = useCallback(
-    () => setPendingConversationId(null),
-    [],
-  );
-
   const controls = useMemo(
-    () => ({ open, toggle, close }),
+    () => ({ open, toggle, close, menuButtonRef }),
     [open, toggle, close],
-  );
-
-  const pending = useMemo(
-    () => ({
-      id: pendingConversationId,
-      request: requestConversation,
-      consume: consumePendingConversation,
-    }),
-    [pendingConversationId, requestConversation, consumePendingConversation],
   );
 
   return (
@@ -104,9 +79,7 @@ export function NavbarProvider({ children }: { children: ReactNode }) {
         <SidebarControlsContext.Provider value={controls}>
           <SidebarHistoryContext.Provider value={history}>
             <SidebarHistorySetterContext.Provider value={setHistory}>
-              <PendingConversationContext.Provider value={pending}>
-                {children}
-              </PendingConversationContext.Provider>
+              {children}
             </SidebarHistorySetterContext.Provider>
           </SidebarHistoryContext.Provider>
         </SidebarControlsContext.Provider>
@@ -144,12 +117,13 @@ export function useSidebarHistory(history: SidebarHistory) {
   const activeId = history?.activeId ?? null;
   const refreshKey = history?.refreshKey ?? 0;
   const onDeleted = history?.onDeleted;
+  const onSelect = history?.onSelect;
 
   useEffect(() => {
-    if (!hasHistory) return;
+    if (!hasHistory || !onSelect) return;
 
-    setHistory({ activeId, refreshKey, onDeleted });
-  }, [setHistory, hasHistory, activeId, refreshKey, onDeleted]);
+    setHistory({ activeId, refreshKey, onDeleted, onSelect });
+  }, [setHistory, hasHistory, activeId, refreshKey, onDeleted, onSelect]);
 
   // Clear only when the registering page unmounts, not on every value change,
   // so the history list is not torn down and refetched unnecessarily.
@@ -168,17 +142,14 @@ export function useSidebarHistoryValue() {
   return useContext(SidebarHistoryContext);
 }
 
-export function usePendingConversation() {
-  return useContext(PendingConversationContext);
-}
-
 /** Slim app bar: the only control is the button that opens the sidebar. */
 export default function Navbar() {
-  const { open, toggle } = useSidebarControls();
+  const { open, toggle, menuButtonRef } = useSidebarControls();
 
   return (
     <header className="topbar">
       <button
+        ref={menuButtonRef}
         type="button"
         className="menu-toggle"
         aria-label="القائمة"
@@ -186,10 +157,12 @@ export default function Navbar() {
         aria-controls="app-sidebar"
         onClick={toggle}
       >
-        <span className="menu-toggle-bars" aria-hidden="true">
-          <span />
-          <span />
-          <span />
+        <span className="menu-toggle-face" aria-hidden="true">
+          <span className="menu-toggle-bars">
+            <span />
+            <span />
+            <span />
+          </span>
         </span>
       </button>
       <div className="brand">

@@ -51,17 +51,28 @@ button {
 
 .menu-toggle {
   flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
-  border: 1px solid #d1d5db;
-  background: #fff;
+  width: 44px;
+  height: 44px;
+  padding: 3px;
+  border: 0;
+  background: transparent;
   border-radius: 9px;
   display: grid;
   place-items: center;
   color: #374151;
 }
 
-.menu-toggle:hover {
+.menu-toggle-face {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid #d1d5db;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.menu-toggle:hover .menu-toggle-face {
   background: #f3f4f6;
 }
 
@@ -638,12 +649,15 @@ button {
   visibility: hidden;
   transition:
     transform 0.22s ease,
-    visibility 0.22s ease;
+    visibility 0s 0.22s;
 }
 
 .app-sidebar--open {
   transform: translateX(0);
   visibility: visible;
+  transition:
+    transform 0.22s ease,
+    visibility 0s;
 }
 
 .sidebar-backdrop {
@@ -674,17 +688,30 @@ button {
 
 .sidebar-close {
   flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
-  border: 1px solid #e5e7eb;
-  background: #fff;
+  width: 44px;
+  height: 44px;
+  padding: 6px;
+  border: 0;
+  background: transparent;
   border-radius: 8px;
-  font-size: 17px;
-  line-height: 1;
+  display: grid;
+  place-items: center;
   color: #374151;
 }
 
-.sidebar-close:hover {
+.sidebar-close-face {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.sidebar-close:hover .sidebar-close-face {
   background: #f3f4f6;
 }
 

@@ -25,12 +25,14 @@ import { UserProvider } from "./user-provider";
 
 const Navbar = NavbarDefault;
 
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+
 vi.mock("next/navigation", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/navigation")>();
 
   return {
     ...actual,
-    useRouter: () => ({ push: vi.fn() }),
+    useRouter: () => ({ push: pushMock }),
   };
 });
 
@@ -111,6 +113,7 @@ async function askQuestion(question: string) {
 
 describe("Chat citation modal", () => {
   beforeEach(() => {
+    pushMock.mockClear();
     mockedSendChatMessage.mockReset();
     mockedFetchConversation.mockReset();
     mockedFetchConversations.mockReset().mockResolvedValue([]);
@@ -351,6 +354,7 @@ describe("Chat conversation history", () => {
   }
 
   beforeEach(() => {
+    pushMock.mockClear();
     mockedSendChatMessage.mockReset();
     mockedFetchConversation.mockReset();
     mockedFetchConversations.mockReset();
@@ -389,6 +393,20 @@ describe("Chat conversation history", () => {
     expect(await screen.findByText("ما هي مدة الإخطار؟")).toBeInTheDocument();
 
     expect(screen.getByText("المادة [1] تحدد المدة.")).toBeInTheDocument();
+  });
+
+  it("exposes a single named history landmark inside the drawer", async () => {
+    mockedFetchConversations.mockResolvedValue(sidebarConversations);
+
+    await renderWithHistory();
+    await screen.findByText("سؤال سابق");
+
+    expect(
+      screen.getAllByRole("complementary", { name: "سجل المحادثات" }),
+    ).toHaveLength(1);
+    expect(
+      screen.queryByRole("region", { name: "سجل المحادثات" }),
+    ).not.toBeInTheDocument();
   });
 
   it("resets the active selection when starting a new chat", async () => {
@@ -497,7 +515,9 @@ describe("Chat conversation history", () => {
 
     await user.click(badge);
 
-    expect(screen.getByRole("dialog")).toHaveTextContent("المادة 241");
+    expect(
+      screen.getByRole("dialog", { name: "المصدر [1]" }),
+    ).toHaveTextContent("المادة 241");
   });
 
   it("recovers a saved answer after an empty 504 via the recency fallback", async () => {
@@ -835,6 +855,7 @@ describe("Global sidebar and chat", () => {
   let originalScrollTo: PropertyDescriptor | undefined;
 
   beforeEach(() => {
+    pushMock.mockClear();
     mockedSendChatMessage.mockReset();
     mockedFetchConversation.mockReset();
     mockedFetchConversations.mockReset().mockResolvedValue([]);
@@ -964,6 +985,7 @@ describe("Global sidebar and chat", () => {
 
 describe("Guest answers", () => {
   beforeEach(() => {
+    pushMock.mockClear();
     mockedSendChatMessage.mockReset();
     mockedFetchConversation.mockReset();
     mockedFetchConversations.mockReset().mockResolvedValue([]);
