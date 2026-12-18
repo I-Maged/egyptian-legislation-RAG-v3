@@ -26,15 +26,19 @@ const FOCUSABLE_SELECTOR = [
 /** Inert every page-level sibling of the drawer; restore prior state on close. */
 function makePageInert(drawer: HTMLElement, backdrop: HTMLElement | null) {
   const undo: Array<() => void> = [];
-  let node: Element | null = drawer;
+  let ancestor: Element | null = drawer;
 
-  while (node && node !== document.body) {
-    const parent = node.parentElement;
+  while (ancestor && ancestor !== document.body) {
+    const parent: HTMLElement | null = ancestor.parentElement;
     if (!parent) break;
 
-    for (const sibling of Array.from(parent.children)) {
-      if (sibling === node || sibling === backdrop) continue;
-      if (node.contains(sibling) || sibling.contains(node)) continue;
+    for (
+      let sibling: Element | null = parent.firstElementChild;
+      sibling;
+      sibling = sibling.nextElementSibling
+    ) {
+      if (sibling === ancestor || sibling === backdrop) continue;
+      if (ancestor.contains(sibling) || sibling.contains(ancestor)) continue;
       if (!(sibling instanceof HTMLElement)) continue;
 
       const hadInert = sibling.hasAttribute("inert");
@@ -44,7 +48,7 @@ function makePageInert(drawer: HTMLElement, backdrop: HTMLElement | null) {
       });
     }
 
-    node = parent;
+    ancestor = parent;
   }
 
   return () => undo.forEach((restore) => restore());
