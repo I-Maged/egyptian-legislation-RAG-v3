@@ -100,25 +100,27 @@ export default async function AdminPage() {
         )}
 
       {ragPerformance.models.length > 0 && (
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th align="left">Model</th>
-              <th align="right">Runs</th>
-              <th align="right">Avg total time</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {ragPerformance.models.map((model) => (
-              <tr key={model.model}>
-                <td>{model.model}</td>
-                <td align="right">{model.runs}</td>
-                <td align="right">{formatMs(model.avgTotalTimeMs)}</td>
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th align="left">Model</th>
+                <th align="right">Runs</th>
+                <th align="right">Avg total time</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+
+            <tbody>
+              {ragPerformance.models.map((model) => (
+                <tr key={model.model}>
+                  <td data-label="Model">{model.model}</td>
+                  <td data-label="Runs" align="right">{model.runs}</td>
+                  <td data-label="Avg total time" align="right">{formatMs(model.avgTotalTimeMs)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <h2>Retrieval Quality</h2>
@@ -176,29 +178,31 @@ export default async function AdminPage() {
         <>
           <h3>Top cited laws</h3>
 
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th align="left">Law</th>
-                <th align="left">Number</th>
-                <th align="left">Year</th>
-                <th align="right">Citations</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {retrievalQuality.topLaws.map((law) => (
-                <tr
-                  key={`${law.lawName}-${law.lawNumber ?? ""}-${law.year ?? ""}`}
-                >
-                  <td>{law.lawName}</td>
-                  <td>{law.lawNumber ?? "-"}</td>
-                  <td>{law.year ?? "-"}</td>
-                  <td align="right">{law.citations}</td>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th align="left">Law</th>
+                  <th align="left">Number</th>
+                  <th align="left">Year</th>
+                  <th align="right">Citations</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+
+              <tbody>
+                {retrievalQuality.topLaws.map((law) => (
+                  <tr
+                    key={`${law.lawName}-${law.lawNumber ?? ""}-${law.year ?? ""}`}
+                  >
+                    <td data-label="Law">{law.lawName}</td>
+                    <td data-label="Number">{law.lawNumber ?? "-"}</td>
+                    <td data-label="Year">{law.year ?? "-"}</td>
+                    <td data-label="Citations" align="right">{law.citations}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
 
@@ -248,27 +252,29 @@ export default async function AdminPage() {
         <>
           <h3>Recent negative comments</h3>
 
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th align="left">User</th>
-                <th align="left">Answer excerpt</th>
-                <th align="left">Comment</th>
-                <th align="left">Date</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {feedback.recentNegativeComments.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.userName ?? item.userEmail}</td>
-                  <td>{item.messageExcerpt}</td>
-                  <td>{item.comment}</td>
-                  <td>{new Date(item.createdAt).toLocaleDateString()}</td>
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th align="left">User</th>
+                  <th align="left">Answer excerpt</th>
+                  <th align="left">Comment</th>
+                  <th align="left">Date</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+
+              <tbody>
+                {feedback.recentNegativeComments.map((item) => (
+                  <tr key={item.id}>
+                    <td data-label="User">{item.userName ?? item.userEmail}</td>
+                    <td data-label="Answer excerpt">{item.messageExcerpt}</td>
+                    <td data-label="Comment">{item.comment}</td>
+                    <td data-label="Date">{new Date(item.createdAt).toLocaleDateString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
 

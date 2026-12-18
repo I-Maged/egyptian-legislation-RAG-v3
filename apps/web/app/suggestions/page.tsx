@@ -30,9 +30,11 @@ export default async function SuggestionsPage() {
       <section>
         <h2>اقتراحاتي السابقة</h2>
         {suggestions.length === 0 ? <p>لا توجد اقتراحات بعد.</p> : (
-          <table className="data-table"><thead><tr><th>التاريخ</th><th>النوع</th><th>الحالة</th><th>العنوان</th><th>ملاحظة المسؤول</th></tr></thead>
-            <tbody>{suggestions.map((s) => <tr key={s.id}><td>{s.createdAt.toLocaleString("ar-EG")}</td><td>{s.type === "ADD_ARTICLE" ? "إضافة مادة" : "تعديل مادة"}</td><td>{statusLabel(s.status)}</td><td>{s.title}</td><td>{s.adminNote ?? "-"}</td></tr>)}</tbody>
-          </table>
+          <div className="table-scroll">
+            <table className="data-table"><thead><tr><th>التاريخ</th><th>النوع</th><th>الحالة</th><th>العنوان</th><th>ملاحظة المسؤول</th></tr></thead>
+              <tbody>{suggestions.map((s) => <tr key={s.id}><td data-label="التاريخ">{s.createdAt.toLocaleString("ar-EG")}</td><td data-label="النوع">{s.type === "ADD_ARTICLE" ? "إضافة مادة" : "تعديل مادة"}</td><td data-label="الحالة">{statusLabel(s.status)}</td><td data-label="العنوان">{s.title}</td><td data-label="ملاحظة المسؤول">{s.adminNote ?? "-"}</td></tr>)}</tbody>
+            </table>
+          </div>
         )}
       </section>
       <Link href="/">العودة إلى المحادثة</Link>

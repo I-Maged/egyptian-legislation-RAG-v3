@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Navbar, { NavbarProvider } from "./components/navbar";
+import Sidebar from "./components/sidebar";
 import { UserProvider } from "./components/user-provider";
 import "./globals.css";
 
@@ -17,6 +18,7 @@ export default function RootLayout({
         <UserProvider>
           <NavbarProvider>
             <Navbar />
+            <Sidebar />
             {children}
           </NavbarProvider>
         </UserProvider>

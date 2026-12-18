@@ -8,6 +8,8 @@ import {
 
 import type { ReactNode } from "react";
 
+import type { Citation } from "@/app/types/types";
+
 import { formatCitation } from "@/lib/utils/format-citation";
 import { textDirection } from "@/lib/utils/text-direction";
 

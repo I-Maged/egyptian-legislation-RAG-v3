@@ -22,14 +22,19 @@ import type {
   ConversationSummary,
 } from "@/lib/api";
 
+import type { Citation, Message } from "@/app/types/types";
+
 import { buildCorpusLine, type CorpusFacts } from "@/lib/utils/corpus-line";
 import { formatCitation, formatLawName } from "@/lib/utils/format-citation";
 import { textDirection } from "@/lib/utils/text-direction";
 
-import ConversationsSidebar from "./conversations-sidebar";
 import { FeedbackControls } from "./feedback-controls";
 import { MessageContent } from "./chat-message-content";
-import { useNavbarAction, useNavbarSecondaryToggle } from "./navbar";
+import {
+  useNavbarAction,
+  usePendingConversation,
+  useSidebarHistory,
+} from "./navbar";
 import { useUser } from "./user-provider";
 
 /** Names the exact markers the server could not tie to a source, or flags a total drop. */
@@ -206,55 +211,78 @@ export default function Chat({
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [activeCitation, setActiveCitation] = useState<Citation | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const chatAreaRef = useRef<HTMLElement>(null);
+  const {
+    id: pendingConversationId,
+    consume: consumePendingConversation,
+  } = usePendingConversation();
 
   const handleNewChat = useCallback(() => {
     setMessages([]);
     setConversationId(null);
     setHistoryError(null);
-    setSidebarOpen(false);
   }, []);
 
   useNavbarAction({ onClick: handleNewChat, disabled: loading });
 
-  useNavbarSecondaryToggle({
-    onClick: () => setSidebarOpen((open) => !open),
-    active: sidebarOpen,
+  const handleDeleteConversation = useCallback(
+    (id: string) => {
+      if (id === conversationId) {
+        setMessages([]);
+        setConversationId(null);
+      }
+    },
+    [conversationId],
+  );
+
+  useSidebarHistory({
+    activeId: conversationId,
+    refreshKey,
+    onDeleted: handleDeleteConversation,
   });
 
-  async function handleSelectConversation(id: string) {
-    if (loading) return;
+  const handleSelectConversation = useCallback(
+    async (id: string) => {
+      if (loading) return;
 
-    setHistoryError(null);
-    setLoading(true);
+      setHistoryError(null);
+      setLoading(true);
 
-    try {
-      const detail = await fetchConversation(id);
+      try {
+        const detail = await fetchConversation(id);
 
-      setConversationId(detail.id);
-      setMessages(toLocalMessages(detail.messages));
-      setSidebarOpen(false);
-    } catch (error) {
-      setHistoryError(
-        error instanceof Error ? error.message : "تعذر تحميل المحادثة.",
-      );
-    } finally {
-      setLoading(false);
-      inputRef.current?.focus();
-    }
-  }
+        setConversationId(detail.id);
+        setMessages(toLocalMessages(detail.messages));
+      } catch (error) {
+        setHistoryError(
+          error instanceof Error ? error.message : "تعذر تحميل المحادثة.",
+        );
+      } finally {
+        setLoading(false);
+        inputRef.current?.focus();
+      }
+    },
+    [loading],
+  );
 
-  function handleDeleteConversation(id: string) {
-    if (id === conversationId) {
-      setMessages([]);
-      setConversationId(null);
-    }
-  }
+  // A history item selected from another page arrives here once Chat mounts.
+  useEffect(() => {
+    if (!pendingConversationId || loading) return;
+
+    const id = pendingConversationId;
+    consumePendingConversation();
+    void handleSelectConversation(id);
+  }, [
+    pendingConversationId,
+    loading,
+    consumePendingConversation,
+    handleSelectConversation,
+  ]);
 
   useEffect(() => {
     if (!activeCitation) return;
@@ -269,6 +297,27 @@ export default function Chat({
 
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [activeCitation]);
+
+  // Keep the newest turn in view: the question, the typing indicator, the
+  // answer (or recovered answer) and a loaded conversation all scroll down.
+  const lastMessageId = messages[messages.length - 1]?.id;
+
+  useEffect(() => {
+    const area = chatAreaRef.current;
+    if (!area) return;
+
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = reduceMotion ? "auto" : "smooth";
+
+    try {
+      area.scrollTo({ top: area.scrollHeight, behavior });
+    } catch {
+      // jsdom and older browsers do not implement Element.scrollTo.
+      area.scrollTop = area.scrollHeight;
+    }
+  }, [lastMessageId, loading]);
 
   async function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -373,31 +422,7 @@ export default function Chat({
   const inputDirection = textDirection(input);
 
   return (
-    <div
-      className={`workspace workspace--${
-        sidebarOpen ? "sidebar-open" : "sidebar-collapsed"
-      }`}
-    >
-      <div
-        className={`sidebar-wrap${
-          sidebarOpen ? " sidebar-wrap--open" : ""
-        }`}
-      >
-        <ConversationsSidebar
-          activeId={conversationId}
-          onSelect={(id) => void handleSelectConversation(id)}
-          onDeleted={handleDeleteConversation}
-          refreshKey={refreshKey}
-        />
-      </div>
-
-      {sidebarOpen && (
-        <div
-          className="sidebar-backdrop"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
+    <div className="workspace">
       <main className="shell">
         {historyError && (
           <div className="history-error" role="alert">
@@ -407,7 +432,7 @@ export default function Chat({
             </button>
           </div>
         )}
-        <section className="chat-area">
+        <section className="chat-area" ref={chatAreaRef}>
         {messages.length === 0 ? (
           <div className="welcome">
             <div className="welcome-icon">§</div>

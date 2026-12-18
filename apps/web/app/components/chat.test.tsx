@@ -8,7 +8,7 @@ import {
 
 import userEvent from "@testing-library/user-event";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   ChatRequestError,
@@ -20,9 +20,19 @@ import type { SessionUser } from "@/lib/auth/types";
 
 import Chat from "./chat";
 import NavbarDefault, { NavbarProvider } from "./navbar";
+import Sidebar from "./sidebar";
 import { UserProvider } from "./user-provider";
 
 const Navbar = NavbarDefault;
+
+vi.mock("next/navigation", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/navigation")>();
+
+  return {
+    ...actual,
+    useRouter: () => ({ push: vi.fn() }),
+  };
+});
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
@@ -323,15 +333,21 @@ describe("Chat conversation history", () => {
     },
   ];
 
-  function renderWithHistory() {
-    return render(
+  async function renderWithHistory() {
+    const rendered = render(
       <UserProvider initialUser={signedInUser}>
         <NavbarProvider>
           <Navbar />
+          <Sidebar />
           <Chat />
         </NavbarProvider>
       </UserProvider>,
     );
+
+    // The history lives in the drawer, so open it before interacting.
+    await userEvent.setup().click(screen.getByRole("button", { name: "القائمة" }));
+
+    return rendered;
   }
 
   beforeEach(() => {
@@ -364,7 +380,7 @@ describe("Chat conversation history", () => {
 
     const user = userEvent.setup();
 
-    renderWithHistory();
+    await renderWithHistory();
 
     await user.click(await screen.findByText("سؤال سابق"));
 
@@ -393,17 +409,20 @@ describe("Chat conversation history", () => {
 
     const user = userEvent.setup();
 
-    renderWithHistory();
+    await renderWithHistory();
 
     await user.click(await screen.findByText("سؤال سابق"));
 
     expect(await screen.findByText("رسالة قديمة")).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "القائمة" }));
     await user.click(screen.getByRole("button", { name: "محادثة جديدة" }));
 
     await waitFor(() => {
       expect(screen.queryByText("رسالة قديمة")).not.toBeInTheDocument();
     });
+
+    await user.click(screen.getByRole("button", { name: "القائمة" }));
 
     const list = screen.getByRole("list");
 
@@ -426,7 +445,7 @@ describe("Chat conversation history", () => {
       generation: { model: "test-model", durationMs: 10 },
     });
 
-    renderWithHistory();
+    await renderWithHistory();
 
     await askQuestion("سؤال أول");
 
@@ -468,7 +487,7 @@ describe("Chat conversation history", () => {
       ],
     });
 
-    renderWithHistory();
+    await renderWithHistory();
     await user.click(await screen.findByText("سؤال سابق"));
 
     const badge = await screen.findByRole("button", { name: "[1]" });
@@ -519,7 +538,7 @@ describe("Chat conversation history", () => {
       new ChatRequestError(504, "Failed to get an answer."),
     );
 
-    renderWithHistory();
+    await renderWithHistory();
     await askQuestion(query);
 
     expect(await screen.findByText(/إجابة محفوظة/)).toBeInTheDocument();
@@ -608,7 +627,7 @@ describe("Chat conversation history", () => {
       new ChatRequestError(504, "Failed to get an answer."),
     );
 
-    renderWithHistory();
+    await renderWithHistory();
     await askQuestion(query);
 
     const notice = await screen.findByRole("status");
@@ -649,7 +668,7 @@ describe("Chat conversation history", () => {
       new ChatRequestError(504, "Failed to get an answer."),
     );
 
-    renderWithHistory();
+    await renderWithHistory();
     await askQuestion(query);
 
     expect(
@@ -687,7 +706,7 @@ describe("Chat conversation history", () => {
       new ChatRequestError(504, "Failed to get an answer."),
     );
 
-    renderWithHistory();
+    await renderWithHistory();
     await askQuestion(query);
 
     expect(await screen.findByText("Failed to get an answer.")).toBeInTheDocument();
@@ -719,7 +738,7 @@ describe("Chat conversation history", () => {
       new ChatRequestError(504, "Failed to get an answer."),
     );
 
-    renderWithHistory();
+    await renderWithHistory();
     await user.click(await screen.findByText("سؤال سابق"));
     await askQuestion(query);
 
@@ -756,7 +775,7 @@ describe("Chat conversation history", () => {
       new ChatRequestError(504, "Failed to get an answer."),
     );
 
-    renderWithHistory();
+    await renderWithHistory();
     await user.click(await screen.findByText("سؤال سابق"));
     await askQuestion(query);
 
@@ -797,7 +816,7 @@ describe("Chat conversation history", () => {
       new ChatRequestError(504, "Failed to get an answer."),
     );
 
-    renderWithHistory();
+    await renderWithHistory();
     await user.click(await screen.findByText("سؤال سابق"));
     await askQuestion("سؤال جديد تمامًا");
 
@@ -811,41 +830,135 @@ describe("Chat conversation history", () => {
   });
 });
 
-describe("Chat sidebar toggle", () => {
+describe("Global sidebar and chat", () => {
+  let scrollToMock: ReturnType<typeof vi.fn>;
+  let originalScrollTo: PropertyDescriptor | undefined;
+
   beforeEach(() => {
     mockedSendChatMessage.mockReset();
     mockedFetchConversation.mockReset();
     mockedFetchConversations.mockReset().mockResolvedValue([]);
+
+    scrollToMock = vi.fn();
+    originalScrollTo = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      "scrollTo",
+    );
+    Object.defineProperty(Element.prototype, "scrollTo", {
+      configurable: true,
+      writable: true,
+      value: scrollToMock,
+    });
   });
 
-  it("collapses and expands the sidebar via the navbar button", async () => {
+  afterEach(() => {
+    if (originalScrollTo) {
+      Object.defineProperty(Element.prototype, "scrollTo", originalScrollTo);
+    } else {
+      delete (Element.prototype as unknown as Record<string, unknown>)
+        .scrollTo;
+    }
+  });
+
+  it("opens and closes the drawer from the navbar button", async () => {
     const user = userEvent.setup();
 
     render(
       <UserProvider initialUser={signedInUser}>
         <NavbarProvider>
           <Navbar />
+          <Sidebar />
           <Chat />
         </NavbarProvider>
       </UserProvider>,
     );
 
-    const workspace = document.querySelector(".workspace") as Element;
+    const menu = screen.getByRole("button", { name: "القائمة" });
+    const drawer = document.getElementById("app-sidebar");
 
-    expect(workspace).toHaveClass("workspace--sidebar-collapsed");
+    expect(drawer).not.toHaveClass("app-sidebar--open");
 
-    await user.click(screen.getByRole("button", { name: "المحادثات" }));
+    await user.click(menu);
 
-    expect(workspace).toHaveClass("workspace--sidebar-open");
+    expect(drawer).toHaveClass("app-sidebar--open");
+    expect(menu).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("navigation", { name: "روابط التنقل" })).toBeInTheDocument();
 
-    const navToggle = screen.getByRole("button", { name: "المحادثات" });
+    await user.click(screen.getByRole("button", { name: "إغلاق القائمة" }));
 
-    expect(navToggle).toHaveAttribute("aria-expanded", "true");
-    expect(navToggle).toHaveClass("sidebar-nav-toggle--active");
+    expect(drawer).not.toHaveClass("app-sidebar--open");
+    expect(menu).toHaveAttribute("aria-expanded", "false");
+  });
 
-    await user.click(navToggle);
+  it("loads a conversation chosen from the drawer and closes it", async () => {
+    const user = userEvent.setup();
 
-    expect(workspace).toHaveClass("workspace--sidebar-collapsed");
+    mockedFetchConversations.mockResolvedValue([
+      {
+        id: "conv-7",
+        title: "سؤال من القائمة",
+        messageCount: 2,
+        createdAt: "2026-08-01T10:00:00.000Z",
+        updatedAt: "2026-08-02T10:00:00.000Z",
+      },
+    ]);
+    mockedFetchConversation.mockResolvedValue({
+      id: "conv-7",
+      title: "سؤال من القائمة",
+      messages: [
+        {
+          id: "m1",
+          role: "USER" as const,
+          content: "ما هي مدة الإخطار؟",
+          createdAt: "2026-08-01T10:00:00.000Z",
+        },
+        {
+          id: "m2",
+          role: "ASSISTANT" as const,
+          content: "المادة [1] تحدد المدة.",
+          createdAt: "2026-08-01T10:00:05.000Z",
+        },
+      ],
+    });
+
+    render(
+      <UserProvider initialUser={signedInUser}>
+        <NavbarProvider>
+          <Navbar />
+          <Sidebar />
+          <Chat />
+        </NavbarProvider>
+      </UserProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "القائمة" }));
+    await user.click(await screen.findByText("سؤال من القائمة"));
+
+    expect(mockedFetchConversation).toHaveBeenCalledWith("conv-7");
+    expect(await screen.findByText("ما هي مدة الإخطار؟")).toBeInTheDocument();
+    expect(document.getElementById("app-sidebar")).not.toHaveClass(
+      "app-sidebar--open",
+    );
+  });
+
+  it("smoothly scrolls the chat area as a question and answer arrive", async () => {
+    mockResponse();
+
+    render(<Chat />);
+
+    const area = document.querySelector(".chat-area") as HTMLElement;
+
+    await askQuestion("سؤال للتمرير");
+    await screen.findByText(/يحدد القانون ذلك/);
+
+    await waitFor(() => {
+      expect(scrollToMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          top: area.scrollHeight,
+          behavior: "smooth",
+        }),
+      );
+    });
   });
 });
 
