@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { buildCorpusLine, type CorpusFacts } from "./corpus-line";
 
 const facts = (overrides: Partial<CorpusFacts> = {}): CorpusFacts => ({
-  lawCount: 16,
   indexedChunkCount: 802,
   evaluationQuestionCount: 200,
   verifiedCitationCount: 200,
@@ -12,34 +11,40 @@ const facts = (overrides: Partial<CorpusFacts> = {}): CorpusFacts => ({
 
 const n = (value: number) => value.toLocaleString("ar-EG");
 
+const THREE_LAWS = "ثلاثة قوانين (العمل، والمالية العامة، والأحوال الشخصية)";
+
 describe("buildCorpusLine", () => {
-  it("uses singular, dual, plural and counted-noun forms correctly", () => {
+  it("uses dual, plural and counted-noun forms correctly", () => {
     expect(
       buildCorpusLine(
         facts({
-          lawCount: 1,
           indexedChunkCount: 2,
           evaluationQuestionCount: 3,
           verifiedCitationCount: 4,
         }),
       ),
     ).toBe(
-      `تغطي قاعدة المعرفة ${n(1)} قانون و${n(2)} مادتان مفهرستان. ` +
+      `تغطي قاعدة المعرفة ${THREE_LAWS} و${n(2)} مادتان مفهرستان. ` +
         `ومجموعة التقييم ${n(3)} أسئلة و${n(4)} استشهادات موثّقة.`,
     );
-
-    const large = buildCorpusLine(facts());
-
-    expect(large).toContain(`${n(16)} قانونًا`);
-    expect(large).toContain(`${n(802)} مادة مفهرسة`);
-    expect(large).toContain(`${n(200)} سؤال`);
-    expect(large).toContain(`${n(200)} استشهاد موثّق`);
   });
 
-  it("drops the corpus clause when laws and chunks are both zero", () => {
-    const line = buildCorpusLine(facts({ lawCount: 0, indexedChunkCount: 0 }));
+  it("names the three laws and keeps the chunk figure live", () => {
+    const line = buildCorpusLine(facts());
+
+    expect(line).toBe(
+      `تغطي قاعدة المعرفة ${THREE_LAWS} و${n(802)} مادة مفهرسة. ` +
+        `ومجموعة التقييم ${n(200)} سؤال و${n(200)} استشهاد موثّق.`,
+    );
+    expect(line).not.toContain(`${n(16)} قانونًا`);
+    expect(line).not.toContain("قانونًا");
+  });
+
+  it("drops the corpus clause when there are no indexed chunks", () => {
+    const line = buildCorpusLine(facts({ indexedChunkCount: 0 }));
 
     expect(line).toBe(`ومجموعة التقييم ${n(200)} سؤال و${n(200)} استشهاد موثّق.`);
+    expect(line).not.toContain(THREE_LAWS);
   });
 
   it("drops the evaluation clause when both evaluation counts are zero", () => {
@@ -48,22 +53,21 @@ describe("buildCorpusLine", () => {
     );
 
     expect(line).toBe(
-      `تغطي قاعدة المعرفة ${n(16)} قانونًا و${n(802)} مادة مفهرسة.`,
+      `تغطي قاعدة المعرفة ${THREE_LAWS} و${n(802)} مادة مفهرسة.`,
     );
   });
 
   it("never prints a zero value and returns null when both clauses are empty", () => {
-    const partial = buildCorpusLine(facts({ lawCount: 0, verifiedCitationCount: 0 }));
+    const partial = buildCorpusLine(facts({ verifiedCitationCount: 0 }));
 
     expect(partial).toContain(`${n(802)} مادة مفهرسة`);
     expect(partial).toContain(`${n(200)} سؤال`);
-    expect(partial).not.toContain(`${n(0)} قانون`);
-    expect(partial).not.toContain(`${n(0)} استشهاد`);
+    expect(partial).not.toContain("قانونًا");
+    expect(partial).not.toContain("استشهاد");
 
     expect(
       buildCorpusLine(
         facts({
-          lawCount: 0,
           indexedChunkCount: 0,
           evaluationQuestionCount: 0,
           verifiedCitationCount: 0,
