@@ -1037,29 +1037,23 @@ describe("Guest answers", () => {
 
 describe("First impression", () => {
   const corpusFacts = {
-    lawCount: 16,
     indexedChunkCount: 802,
     evaluationQuestionCount: 200,
     verifiedCitationCount: 200,
   };
 
-  it("shows the corpus numbers under the example chips", () => {
+  it("shows the three-law corpus line under the example chips", () => {
     render(<Chat corpusFacts={corpusFacts} />);
 
     const line = screen.getByText(/تغطي قاعدة المعرفة/);
+    const n = (value: number) => value.toLocaleString("ar-EG");
 
     expect(line).toHaveTextContent(
-      `${corpusFacts.lawCount.toLocaleString("ar-EG")} قانونًا`,
+      `تغطي قاعدة المعرفة ثلاثة قوانين (العمل، والمالية العامة، والأحوال الشخصية) و${n(802)} مادة مفهرسة. ` +
+        `ومجموعة التقييم ${n(200)} سؤال و${n(200)} استشهاد موثّق.`,
     );
-    expect(line).toHaveTextContent(
-      `${corpusFacts.indexedChunkCount.toLocaleString("ar-EG")} مادة مفهرسة`,
-    );
-    expect(line).toHaveTextContent(
-      `ومجموعة التقييم ${corpusFacts.evaluationQuestionCount.toLocaleString("ar-EG")} سؤال`,
-    );
-    expect(line).toHaveTextContent(
-      `${corpusFacts.verifiedCitationCount.toLocaleString("ar-EG")} استشهاد موثّق.`,
-    );
+    expect(line).not.toHaveTextContent(`${n(16)} قانونًا`);
+    expect(line).not.toHaveTextContent("قانونًا");
   });
 
   it("keeps the existing disclaimer footer", () => {

@@ -1,5 +1,4 @@
 export interface CorpusFacts {
-  lawCount: number;
   indexedChunkCount: number;
   evaluationQuestionCount: number;
   verifiedCitationCount: number;
@@ -10,13 +9,6 @@ type NounForms = {
   two: string;
   few: string;
   many: string;
-};
-
-const LAW: NounForms = {
-  one: "قانون",
-  two: "قانونان",
-  few: "قوانين",
-  many: "قانونًا",
 };
 
 const CHUNK: NounForms = {
@@ -56,8 +48,9 @@ export function buildCorpusLine(facts: CorpusFacts): string | null {
   const corpus: string[] = [];
   const evaluation: string[] = [];
 
-  if (facts.lawCount > 0) corpus.push(counted(facts.lawCount, LAW));
   if (facts.indexedChunkCount > 0) {
+    // The corpus is three laws; law_documents rows are documents, not laws.
+    corpus.push("ثلاثة قوانين (العمل، والمالية العامة، والأحوال الشخصية)");
     corpus.push(counted(facts.indexedChunkCount, CHUNK));
   }
   if (facts.evaluationQuestionCount > 0) {

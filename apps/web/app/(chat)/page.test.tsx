@@ -20,6 +20,8 @@ import HomePage from "./page";
 const mockedGetCorpusAnalytics = vi.mocked(getCorpusAnalytics);
 const n = (value: number) => value.toLocaleString("ar-EG");
 
+const THREE_LAWS = "ثلاثة قوانين (العمل، والمالية العامة، والأحوال الشخصية)";
+
 function analytics(overrides: Record<string, unknown> = {}) {
   return {
     lawCount: 16,
@@ -44,11 +46,12 @@ describe("home page", () => {
 
     const line = screen.getByText(/تغطي قاعدة المعرفة/);
 
-    expect(line).toHaveTextContent(`${n(16)} قانونًا`);
-    expect(line).toHaveTextContent(`${n(450)} مادة مفهرسة`);
+    expect(line).toHaveTextContent(
+      `تغطي قاعدة المعرفة ${THREE_LAWS} و${n(450)} مادة مفهرسة. ` +
+        `ومجموعة التقييم ${n(200)} سؤال و${n(200)} استشهاد موثّق.`,
+    );
     expect(line).not.toHaveTextContent(n(802));
-    expect(line).toHaveTextContent(`ومجموعة التقييم ${n(200)} سؤال`);
-    expect(line).toHaveTextContent(`${n(200)} استشهاد موثّق.`);
+    expect(line).not.toHaveTextContent("قانونًا");
   });
 
   it("reads embeddingCount, not chunkCount, for the indexed material count", async () => {
@@ -64,9 +67,9 @@ describe("home page", () => {
     expect(line).not.toHaveTextContent(n(802));
   });
 
-  it("drops the corpus clause when the database has no laws or chunks", async () => {
+  it("drops the corpus clause when there are no indexed chunks", async () => {
     mockedGetCorpusAnalytics.mockResolvedValue(
-      analytics({ lawCount: 0, chunkCount: 0, embeddingCount: 0 }),
+      analytics({ chunkCount: 0, embeddingCount: 0 }),
     );
 
     render(await HomePage());

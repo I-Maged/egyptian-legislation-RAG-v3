@@ -50,7 +50,7 @@ export default async function AdminPage() {
       <h2>Corpus</h2>
 
       <div className="stats-grid">
-        <Stat label="Laws" value={analytics.lawCount} />
+        <Stat label="Documents" value={analytics.lawCount} />
 
         <Stat label="Articles" value={analytics.chunkCount} />
 

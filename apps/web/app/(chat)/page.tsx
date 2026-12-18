@@ -22,7 +22,6 @@ export default async function HomePage() {
       corpusFacts={
         analytics
           ? {
-              lawCount: analytics.lawCount,
               indexedChunkCount: analytics.embeddingCount,
               evaluationQuestionCount: corpusFacts.evaluationQuestionCount,
               verifiedCitationCount: corpusFacts.verifiedCitationCount,
