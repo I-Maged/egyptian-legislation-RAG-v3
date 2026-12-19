@@ -7,7 +7,7 @@ import {
   createLawDocument,
   updateLawDocument,
 } from "@egyptian-law/db";
-import { OllamaEmbeddingProvider } from "@egyptian-law/ingestion";
+import { getEmbeddingProvider } from "@egyptian-law/rag";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { parseArticles } from "@/lib/utils/parse-articles";
@@ -17,8 +17,6 @@ async function requireAdmin() {
   if (!user || user.role !== "ADMIN") throw new Error("Admin access required.");
   return user;
 }
-
-const embedder = new OllamaEmbeddingProvider({ model: "bge-m3", dimensions: 1024 });
 
 export async function createLaw(formData: FormData) {
   const admin = await requireAdmin();
@@ -59,6 +57,8 @@ export async function saveChunk(chunkId: string, documentId: string, formData: F
   const text = String(formData.get("text") ?? "").trim();
   if (!articleNumber || !text) throw new Error("Article number and text are required.");
 
+  const embedder = getEmbeddingProvider();
+
   const [embedding] = await embedder.embed([text]);
   if (!embedding) throw new Error("Embedding generation returned no vector.");
   await applyArticleChange({
@@ -75,6 +75,8 @@ export async function addArticle(documentId: string, formData: FormData) {
   const articleTitle = String(formData.get("articleTitle") ?? "").trim();
   const text = String(formData.get("text") ?? "").trim();
   if (!articleNumber || !text) throw new Error("Article number and text are required.");
+
+  const embedder = getEmbeddingProvider();
 
   const [embedding] = await embedder.embed([text]);
   if (!embedding) throw new Error("Embedding generation returned no vector.");

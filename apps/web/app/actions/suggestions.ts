@@ -12,12 +12,10 @@ import {
   markLawSuggestionFailed,
   rejectLawSuggestion,
 } from "@egyptian-law/db";
-import { OllamaEmbeddingProvider } from "@egyptian-law/ingestion";
+import { getEmbeddingProvider } from "@egyptian-law/rag";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import type { SuggestionFormState } from "../suggestions/suggestion-state";
-
-const embedder = new OllamaEmbeddingProvider({ model: "bge-m3", dimensions: 1024 });
 
 async function requireUser() {
   const user = await getCurrentUser();
@@ -95,6 +93,8 @@ export async function approveArticleSuggestion(suggestionId: string) {
     if (!chunk) throw new Error("Target article no longer exists in this law.");
     chunkId = chunk.id;
   }
+
+  const embedder = getEmbeddingProvider();
 
   let embedding: number[];
   try {

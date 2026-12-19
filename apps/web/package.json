@@ -15,7 +15,9 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "@egyptian-law/core": "*",
-    "@egyptian-law/ingestion": "*"
+    "@egyptian-law/generation": "*",
+    "@egyptian-law/ingestion": "*",
+    "@egyptian-law/rag": "*"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
