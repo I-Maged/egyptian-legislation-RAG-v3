@@ -34,9 +34,6 @@ export function getRagService(): RagService {
     ...(process.env.GENERATION_MODEL?.trim()
       ? { generationModel: process.env.GENERATION_MODEL.trim() }
       : {}),
-    ...(process.env.GENERATION_THINK?.trim()
-      ? { generationThink: process.env.GENERATION_THINK.trim() }
-      : {}),
     ...(process.env.GENERATION_TIMEOUT_MS?.trim()
       ? {
           generationTimeoutMs: Number.parseInt(

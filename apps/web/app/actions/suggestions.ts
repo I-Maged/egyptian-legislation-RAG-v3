@@ -17,8 +17,6 @@ import { getEmbeddingProvider } from "@egyptian-law/rag";
 import { getCurrentUser } from "@/lib/auth/session";
 import type { SuggestionFormState } from "../suggestions/suggestion-state";
 
-const embedder = getEmbeddingProvider();
-
 async function requireUser() {
   const user = await getCurrentUser();
   if (!user) throw new Error("Authentication required.");
@@ -95,6 +93,8 @@ export async function approveArticleSuggestion(suggestionId: string) {
     if (!chunk) throw new Error("Target article no longer exists in this law.");
     chunkId = chunk.id;
   }
+
+  const embedder = getEmbeddingProvider();
 
   let embedding: number[];
   try {

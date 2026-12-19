@@ -5,8 +5,6 @@ import {
   BaselineReranker,
 } from "@egyptian-law/ingestion";
 
-import { type GenerationThink } from "@egyptian-law/generation";
-
 import { ModelConfigError } from "@egyptian-law/core/errors";
 
 import {
@@ -30,8 +28,6 @@ export interface RagServiceFactoryOptions extends RagServiceOptions {
   embeddingBaseUrl?: string;
 
   generationModel?: string;
-  /** Ollama reasoning mode (`false` by default; `true`/`low`/`medium`/`high`). */
-  generationThink?: GenerationThink | string;
   /** Generation request timeout in milliseconds. */
   generationTimeoutMs?: number;
   /** Ollama server base URL shared by embeddings + generation. */

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   ModelConfigError,
   ProviderRateLimitError,
+  ProviderRequestError,
 } from "@egyptian-law/core/errors";
 
 import {
@@ -23,6 +24,7 @@ describe("toModelErrorResponse", () => {
     ).toEqual({
       status: 429,
       error: PROVIDER_BUSY_MESSAGE,
+      retryAfterSeconds: 15,
     });
   });
 
@@ -36,6 +38,23 @@ describe("toModelErrorResponse", () => {
       error: SERVICE_UNAVAILABLE_MESSAGE,
     });
     expect(response?.error).not.toContain("GENERATION_MODEL");
+  });
+
+  it("maps a non-429 provider request failure to 503 with the unavailable message", () => {
+    const response = toModelErrorResponse(
+      new ProviderRequestError(
+        "cloudflare",
+        "Cloudflare embedding request failed (403).",
+        { status: 403 },
+      ),
+    );
+
+    expect(response).toEqual({
+      status: 503,
+      error: SERVICE_UNAVAILABLE_MESSAGE,
+    });
+    expect(response?.error).not.toContain("Cloudflare");
+    expect(response?.error).not.toContain("403");
   });
 
   it("returns null for an unrelated error", () => {

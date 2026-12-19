@@ -1,6 +1,7 @@
 import {
   ModelConfigError,
   ProviderRateLimitError,
+  ProviderRequestError,
 } from "@egyptian-law/core/errors";
 
 /** Shared client-facing message when a hosted model provider is over quota. */
@@ -17,12 +18,21 @@ export const SERVICE_UNAVAILABLE_MESSAGE = "الخدمة غير متاحة حا�
  */
 export function toModelErrorResponse(
   error: unknown,
-): { status: 429 | 503; error: string } | null {
+): { status: 429 | 503; error: string; retryAfterSeconds?: number } | null {
   if (error instanceof ProviderRateLimitError) {
-    return { status: 429, error: PROVIDER_BUSY_MESSAGE };
+    return {
+      status: 429,
+      error: PROVIDER_BUSY_MESSAGE,
+      ...(error.retryAfterSeconds !== undefined
+        ? { retryAfterSeconds: error.retryAfterSeconds }
+        : {}),
+    };
   }
 
-  if (error instanceof ModelConfigError) {
+  if (
+    error instanceof ModelConfigError ||
+    error instanceof ProviderRequestError
+  ) {
     return { status: 503, error: SERVICE_UNAVAILABLE_MESSAGE };
   }
 

@@ -183,7 +183,16 @@ export async function POST(request: Request) {
 
       return NextResponse.json(
         { error: modelError.error },
-        { status: modelError.status },
+        {
+          status: modelError.status,
+          ...(modelError.retryAfterSeconds !== undefined
+            ? {
+                headers: {
+                  "Retry-After": String(modelError.retryAfterSeconds),
+                },
+              }
+            : {}),
+        },
       );
     }
 

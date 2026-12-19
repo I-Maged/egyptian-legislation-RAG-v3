@@ -43,6 +43,7 @@ import {
 import {
   ModelConfigError,
   ProviderRateLimitError,
+  ProviderRequestError,
 } from "@egyptian-law/core/errors";
 
 import { getRagService } from "@egyptian-law/rag";
@@ -342,6 +343,7 @@ describe("POST /api/chat", () => {
     const response = await POST(makeRequest({ query: "سؤال" }));
 
     expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("5");
     expect(await response.json()).toEqual({ error: PROVIDER_BUSY_MESSAGE });
     expect(warnSpy).toHaveBeenCalled();
 
@@ -362,8 +364,37 @@ describe("POST /api/chat", () => {
     const response = await POST(makeRequest({ query: "سؤال" }));
 
     expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("10");
     expect(await response.json()).toEqual({ error: PROVIDER_BUSY_MESSAGE });
     expect(mockedCreateConversation).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalled();
+
+    warnSpy.mockRestore();
+  });
+
+  it("returns 503 with the unavailable message for a non-429 provider failure", async () => {
+    const detail = "Cloudflare embedding request failed (403).";
+
+    mockedGetRagService.mockReturnValue({
+      answer: vi
+        .fn()
+        .mockRejectedValue(
+          new ProviderRequestError("cloudflare", detail, { status: 403 }),
+        ),
+    } as never);
+
+    mockedCreateConversation.mockResolvedValue(conversation);
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const response = await POST(makeRequest({ query: "سؤال" }));
+    const body = (await response.json()) as { error: string };
+
+    expect(response.status).toBe(503);
+    expect(body).toEqual({ error: SERVICE_UNAVAILABLE_MESSAGE });
+    expect(JSON.stringify(body)).not.toContain("Cloudflare");
+    expect(JSON.stringify(body)).not.toContain("403");
+    expect(JSON.stringify(body)).not.toContain(detail);
     expect(warnSpy).toHaveBeenCalled();
 
     warnSpy.mockRestore();
