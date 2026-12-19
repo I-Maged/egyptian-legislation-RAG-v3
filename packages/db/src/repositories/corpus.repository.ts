@@ -7,12 +7,14 @@ import type {
 import { Prisma } from "../../generated/prisma/client";
 
 import { prisma } from "../client";
+import { resolveCorpusTransactionOptions } from "../corpus-transaction";
 
 export async function upsertCorpus(corpus: CanonicalCorpus): Promise<{
   documentId: string;
   chunksInserted: number;
 }> {
   const document = corpus.document;
+  const transactionOptions = resolveCorpusTransactionOptions();
 
   return prisma.$transaction(
     async (tx) => {
@@ -102,10 +104,7 @@ export async function upsertCorpus(corpus: CanonicalCorpus): Promise<{
         chunksInserted: corpus.chunks.length,
       };
     },
-    {
-      maxWait: 10_000,
-      timeout: 60_000,
-    },
+    transactionOptions,
   );
 }
 

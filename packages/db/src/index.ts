@@ -15,6 +15,11 @@ export type { UpsertEmbeddingInput } from "./repositories/embedding.repository";
 export { upsertCorpus } from "./repositories/corpus.repository";
 
 export {
+  resolveCorpusTransactionOptions,
+  type CorpusTransactionOptions,
+} from "./corpus-transaction";
+
+export {
   findCitationsByChunkIds,
   getCorpusIds,
   pruneStaleCorpusRows,
