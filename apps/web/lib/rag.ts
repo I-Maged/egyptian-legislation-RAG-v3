@@ -11,8 +11,10 @@ let service: RagService | undefined;
  * Called per-request (first request wins), so `process.env` is read at
  * container runtime — not at `next build` time. Configure via:
  * `OLLAMA_HOST`, `EMBEDDING_BASE_URL`, `EMBEDDING_MODEL`,
- * `EMBEDDING_DIMENSIONS`, `GENERATION_MODEL`, `GENERATION_THINK`,
- * `GENERATION_TIMEOUT_MS`.
+ * `EMBEDDING_DIMENSIONS`, `EMBEDDING_TIMEOUT_MS`, `GENERATION_MODEL`,
+ * `GENERATION_THINK`, `GENERATION_TIMEOUT_MS`, `GENERATION_PROVIDER`,
+ * `GENERATION_BASE_URL`, `GEMINI_API_KEY`, `EMBEDDING_PROVIDER`,
+ * `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`.
  */
 export function getRagService(): RagService {
   if (service) {

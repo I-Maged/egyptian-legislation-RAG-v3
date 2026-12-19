@@ -12,12 +12,12 @@ import {
   markLawSuggestionFailed,
   rejectLawSuggestion,
 } from "@egyptian-law/db";
-import { OllamaEmbeddingProvider } from "@egyptian-law/ingestion";
+import { getEmbeddingProvider } from "@egyptian-law/rag";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import type { SuggestionFormState } from "../suggestions/suggestion-state";
 
-const embedder = new OllamaEmbeddingProvider({ model: "bge-m3", dimensions: 1024 });
+const embedder = getEmbeddingProvider();
 
 async function requireUser() {
   const user = await getCurrentUser();

@@ -7,7 +7,7 @@ import {
   createLawDocument,
   updateLawDocument,
 } from "@egyptian-law/db";
-import { OllamaEmbeddingProvider } from "@egyptian-law/ingestion";
+import { getEmbeddingProvider } from "@egyptian-law/rag";
 
 import { getCurrentUser } from "@/lib/auth/session";
 import { parseArticles } from "@/lib/utils/parse-articles";
@@ -18,7 +18,7 @@ async function requireAdmin() {
   return user;
 }
 
-const embedder = new OllamaEmbeddingProvider({ model: "bge-m3", dimensions: 1024 });
+const embedder = getEmbeddingProvider();
 
 export async function createLaw(formData: FormData) {
   const admin = await requireAdmin();

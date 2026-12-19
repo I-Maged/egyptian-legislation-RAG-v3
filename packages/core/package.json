@@ -15,6 +15,10 @@
     "./citations": {
       "types": "./src/citations.ts",
       "default": "./src/citations.ts"
+    },
+    "./errors": {
+      "types": "./src/errors.ts",
+      "default": "./src/errors.ts"
     }
   },
   "scripts": {

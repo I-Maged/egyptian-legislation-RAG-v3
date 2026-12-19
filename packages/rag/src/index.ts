@@ -5,3 +5,11 @@ export * from "./context";
 export * from "./retriever";
 export * from "./service";
 export * from "./factory";
+export * from "./model-config";
+export * from "./providers";
+
+export {
+  ModelConfigError,
+  ProviderRateLimitError,
+  ProviderRequestError,
+} from "@egyptian-law/core/errors";

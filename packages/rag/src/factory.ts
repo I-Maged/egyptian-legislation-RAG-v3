@@ -2,14 +2,23 @@ import { getChunksByIds } from "@egyptian-law/db";
 
 import {
   PostgresVectorRetriever,
-  OllamaEmbeddingProvider,
   BaselineReranker,
 } from "@egyptian-law/ingestion";
 
+import { type GenerationThink } from "@egyptian-law/generation";
+
+import { ModelConfigError } from "@egyptian-law/core/errors";
+
 import {
-  OllamaGenerationProvider,
-  type GenerationThink,
-} from "@egyptian-law/generation";
+  EMBEDDING_DIMENSIONS,
+  resolveModelConfig,
+  type ModelEnv,
+} from "./model-config";
+
+import {
+  createEmbeddingProvider,
+  createGenerationProvider,
+} from "./providers";
 
 import { RagService, type RagServiceOptions } from "./service";
 
@@ -29,62 +38,14 @@ export interface RagServiceFactoryOptions extends RagServiceOptions {
   ollamaHost?: string;
   /** Generation-specific host override (defaults to `ollamaHost`). */
   generationHost?: string;
+  /** Environment used to resolve providers. Defaults to `process.env`. */
+  env?: ModelEnv;
 }
 
 let defaultRagService: RagService | undefined;
 
-function envOr(value: string | undefined, name: string): string | undefined {
-  if (value !== undefined) {
-    return value;
-  }
-
-  const envValue = process.env[name];
-
-  return envValue?.trim() ? envValue.trim() : undefined;
-}
-
-function envThink(
-  value: GenerationThink | string | undefined,
-  name: string,
-): GenerationThink | undefined {
-  if (value !== undefined && typeof value !== "string") {
-    return value;
-  }
-
-  const raw = (value ?? process.env[name])?.trim().toLowerCase();
-
-  if (!raw) {
-    return undefined;
-  }
-
-  if (raw === "true" || raw === "false") {
-    return raw === "true";
-  }
-
-  if (raw === "low" || raw === "medium" || raw === "high") {
-    return raw;
-  }
-
-  return undefined;
-}
-
-function envInt(
-  value: number | undefined,
-  name: string,
-): number | undefined {
-  if (value !== undefined) {
-    return value;
-  }
-
-  const raw = process.env[name];
-
-  if (!raw?.trim()) {
-    return undefined;
-  }
-
-  const parsed = Number.parseInt(raw.trim(), 10);
-
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+function nonEmpty(value: string | undefined): string | undefined {
+  return value?.trim() ? value.trim() : undefined;
 }
 
 export function getRagService(
@@ -94,25 +55,89 @@ export function getRagService(
     return defaultRagService;
   }
 
-  const ollamaHost = envOr(options.ollamaHost, "OLLAMA_HOST");
-  const embeddingBaseUrl =
-    envOr(options.embeddingBaseUrl, "EMBEDDING_BASE_URL") ?? ollamaHost;
-  const generationHost =
-    envOr(options.generationHost, "GENERATION_HOST") ?? ollamaHost;
+  const env = options.env ?? process.env;
 
-  const embeddingProvider = new OllamaEmbeddingProvider({
-    model:
-      envOr(options.embeddingModel, "EMBEDDING_MODEL") ?? "bge-m3",
+  const config = resolveModelConfig(env);
 
-    dimensions:
-      envInt(options.embeddingDimensions, "EMBEDDING_DIMENSIONS") ?? 1024,
+  const embeddingModelOverride = nonEmpty(options.embeddingModel);
 
-    ...(embeddingBaseUrl !== undefined
-      ? {
-          base_url: embeddingBaseUrl,
-        }
-      : {}),
-  });
+  if (
+    options.embeddingDimensions !== undefined &&
+    options.embeddingDimensions !== EMBEDDING_DIMENSIONS
+  ) {
+    throw new ModelConfigError(
+      `embeddingDimensions: must be ${EMBEDDING_DIMENSIONS} because the database column is vector(${EMBEDDING_DIMENSIONS}); received ${options.embeddingDimensions}.`,
+    );
+  }
+
+  let embeddingConfig = config.embedding;
+
+  if (embeddingConfig.provider === "cloudflare") {
+    const model = embeddingModelOverride ?? embeddingConfig.model;
+
+    if (!model.startsWith("@cf/")) {
+      throw new ModelConfigError(
+        `embeddingModel: must start with "@cf/" when EMBEDDING_PROVIDER=cloudflare (for example "@cf/baai/bge-m3"); received "${model}".`,
+      );
+    }
+
+    embeddingConfig = { ...embeddingConfig, model };
+  } else {
+    const model = embeddingModelOverride ?? embeddingConfig.model;
+
+    const baseUrl =
+      nonEmpty(options.embeddingBaseUrl) ??
+      (nonEmpty(env.EMBEDDING_BASE_URL) !== undefined
+        ? undefined
+        : nonEmpty(options.ollamaHost));
+
+    embeddingConfig = {
+      ...embeddingConfig,
+      model,
+      ...(baseUrl !== undefined ? { baseUrl } : {}),
+    };
+  }
+
+  let generationConfig = config.generation;
+
+  const generationModelOverride = nonEmpty(options.generationModel);
+
+  if (generationConfig.provider === "gemini") {
+    const model = generationModelOverride ?? generationConfig.model;
+
+    if (!/^gemini/i.test(model)) {
+      throw new ModelConfigError(
+        `generationModel: "${model}" still looks like the local Ollama model; when GENERATION_PROVIDER=gemini set it to the Gemini model id from Google AI Studio.`,
+      );
+    }
+
+    generationConfig = {
+      ...generationConfig,
+      model,
+      ...(options.generationTimeoutMs !== undefined
+        ? { timeoutMs: options.generationTimeoutMs }
+        : {}),
+    };
+  } else {
+    const model = generationModelOverride ?? generationConfig.model;
+
+    const host =
+      nonEmpty(options.generationHost) ??
+      (nonEmpty(env.GENERATION_HOST) !== undefined
+        ? undefined
+        : nonEmpty(options.ollamaHost));
+
+    generationConfig = {
+      ...generationConfig,
+      model,
+      ...(host !== undefined ? { baseUrl: host } : {}),
+      ...(options.generationTimeoutMs !== undefined
+        ? { timeoutMs: options.generationTimeoutMs }
+        : {}),
+    };
+  }
+
+  const embeddingProvider = createEmbeddingProvider(embeddingConfig);
 
   const vectorRetriever = new PostgresVectorRetriever({
     getChunksByIds,
@@ -124,41 +149,7 @@ export function getRagService(
     new BaselineReranker(),
   );
 
-  const generationThink = envThink(
-    options.generationThink,
-    "GENERATION_THINK",
-  );
-
-  const generationTimeoutMs = envInt(
-    options.generationTimeoutMs,
-    "GENERATION_TIMEOUT_MS",
-  );
-
-  const generator = new OllamaGenerationProvider({
-    // Local default so a fresh clone works with `ollama pull gemma4` and no
-    // ollama.com signin. Cloud models (e.g. `gemma4:cloud`) remain available
-    // via GENERATION_MODEL override (requires `ollama signin` + internet).
-    model:
-      envOr(options.generationModel, "GENERATION_MODEL") ?? "gemma4",
-
-    ...(generationThink !== undefined
-      ? {
-          think: generationThink,
-        }
-      : {}),
-
-    ...(generationTimeoutMs !== undefined
-      ? {
-          timeoutMs: generationTimeoutMs,
-        }
-      : {}),
-
-    ...(generationHost !== undefined
-      ? {
-          host: generationHost,
-        }
-      : {}),
-  });
+  const generator = createGenerationProvider(generationConfig);
 
   const service = new RagService(ragRetriever, generator, options);
 

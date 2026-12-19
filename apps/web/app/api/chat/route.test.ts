@@ -40,7 +40,17 @@ import {
   getConversationForUser,
   getConversationOwnership,
 } from "@egyptian-law/db";
+import {
+  ModelConfigError,
+  ProviderRateLimitError,
+} from "@egyptian-law/core/errors";
+
 import { getRagService } from "@egyptian-law/rag";
+
+import {
+  PROVIDER_BUSY_MESSAGE,
+  SERVICE_UNAVAILABLE_MESSAGE,
+} from "@/lib/model-errors";
 
 const mockedGetCurrentUser = vi.mocked(getCurrentUser);
 const mockedCreateConversation = vi.mocked(createConversation);
@@ -316,6 +326,71 @@ describe("POST /api/chat", () => {
       expect.objectContaining({ userId: "user-1" }),
     );
     expect(mockedGetRagService).not.toHaveBeenCalled();
+  });
+
+  it("returns 429 with the busy message when the provider is rate limited for a signed-in caller", async () => {
+    mockedGetRagService.mockReturnValue({
+      answer: vi
+        .fn()
+        .mockRejectedValue(new ProviderRateLimitError("gemini", 5)),
+    } as never);
+
+    mockedCreateConversation.mockResolvedValue(conversation);
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const response = await POST(makeRequest({ query: "سؤال" }));
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: PROVIDER_BUSY_MESSAGE });
+    expect(warnSpy).toHaveBeenCalled();
+
+    warnSpy.mockRestore();
+  });
+
+  it("returns 429 with the busy message when the provider is rate limited for a guest", async () => {
+    mockedGetCurrentUser.mockResolvedValue(null);
+
+    mockedGetRagService.mockReturnValue({
+      answer: vi
+        .fn()
+        .mockRejectedValue(new ProviderRateLimitError("cloudflare", 10)),
+    } as never);
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const response = await POST(makeRequest({ query: "سؤال" }));
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: PROVIDER_BUSY_MESSAGE });
+    expect(mockedCreateConversation).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalled();
+
+    warnSpy.mockRestore();
+  });
+
+  it("returns 503 with the unavailable message and hides config details", async () => {
+    const detail =
+      "GENERATION_MODEL: must be set when GENERATION_PROVIDER=gemini.";
+
+    mockedGetRagService.mockReturnValue({
+      answer: vi.fn().mockRejectedValue(new ModelConfigError([detail])),
+    } as never);
+
+    mockedCreateConversation.mockResolvedValue(conversation);
+
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const response = await POST(makeRequest({ query: "سؤال" }));
+    const body = (await response.json()) as { error: string };
+
+    expect(response.status).toBe(503);
+    expect(body).toEqual({ error: SERVICE_UNAVAILABLE_MESSAGE });
+    expect(JSON.stringify(body)).not.toContain("GENERATION_MODEL");
+    expect(JSON.stringify(body)).not.toContain(detail);
+    expect(warnSpy).toHaveBeenCalled();
+
+    warnSpy.mockRestore();
   });
 
   it("returns 500 when the RAG service fails", async () => {

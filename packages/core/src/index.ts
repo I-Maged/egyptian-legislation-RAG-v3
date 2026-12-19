@@ -6,3 +6,5 @@ export * from "./validation/corpus";
 export * from "./validation/embedding";
 
 export * from "./types/embedding";
+
+export * from "./errors";

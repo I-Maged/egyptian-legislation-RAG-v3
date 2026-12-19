@@ -15,6 +15,7 @@ import type { ChatBody } from "@/app/types/types";
 
 import { deriveChatTitle } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
+import { toModelErrorResponse } from "@/lib/model-errors";
 import { enforceRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -172,6 +173,17 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "المحادثة غير موجودة." },
         { status: 404 },
+      );
+    }
+
+    const modelError = toModelErrorResponse(error);
+
+    if (modelError) {
+      console.warn("/api/chat model provider error", error);
+
+      return NextResponse.json(
+        { error: modelError.error },
+        { status: modelError.status },
       );
     }
 

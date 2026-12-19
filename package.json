@@ -24,6 +24,8 @@
     "parse:law": "tsx packages/ingestion/src/parser/index.ts",
     "test:parser": "vitest run --config packages/ingestion/vitest.config.ts",
     "test:rag": "vitest run packages/rag/src",
+    "check:model-env": "tsx scripts/check-model-env.ts",
+    "embeddings:parity": "tsx scripts/embedding-parity.ts",
     "rag:smoke:labour": "npm --workspace @egyptian-law/rag run smoke:labour",
     "rag:smoke:financial": "npm --workspace @egyptian-law/rag run smoke:financial",
     "rag:smoke:personal": "npm --workspace @egyptian-law/rag run smoke:personal",
@@ -51,6 +53,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^4.1.10"
   }
