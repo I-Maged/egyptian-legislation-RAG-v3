@@ -1,9 +1,15 @@
-import { prisma } from "@egyptian-law/db";
+import { prisma, resolveCorpusTransactionOptions } from "@egyptian-law/db";
 
 import { runReindexDb } from "./reindex-db";
 
 async function main(): Promise<void> {
   try {
+    const transactionOptions = resolveCorpusTransactionOptions();
+
+    console.log(
+      `Corpus load transaction: timeout ${transactionOptions.timeout} ms, maxWait ${transactionOptions.maxWait} ms`,
+    );
+
     const report = await runReindexDb();
 
     console.log("EGYPTIAN LAW RAG — AUTHORITATIVE DATABASE RE-INDEX");
