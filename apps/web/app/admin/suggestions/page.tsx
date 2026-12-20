@@ -6,7 +6,7 @@ import {
 
 export default async function AdminSuggestionsPage() {
   const suggestions = await getAdminSuggestionPageData();
-  console.log(suggestions);
+
   return (
     <main className="admin-main">
       <h1>مراجعة اقتراحات المواد</h1>

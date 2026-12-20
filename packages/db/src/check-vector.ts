@@ -6,6 +6,4 @@ const result = await prisma.$queryRaw<Array<{ extname: string }>>`
   WHERE extname = 'vector'
 `;
 
-console.log(result);
-
 await prisma.$disconnect();

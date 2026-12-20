@@ -75,8 +75,7 @@ const EXPERIMENT_RESULTS_PATH = resolve(
 
 // const GENERATION_MODEL =
 //   process.env.LABOUR_LAW_GENERATION_MODEL ?? "gemma4:31b-cloud";
-const GENERATION_MODEL =
-  process.env.LABOUR_LAW_GENERATION_MODEL ?? "gemma4";
+const GENERATION_MODEL = process.env.LABOUR_LAW_GENERATION_MODEL ?? "gemma4";
 
 // const JUDGE_MODEL =  process.env.LABOUR_LAW_JUDGE_MODEL ?? "nemotron-3-nano:30b-cloud";
 const JUDGE_MODEL = process.env.LABOUR_LAW_JUDGE_MODEL ?? "gemma4";
@@ -1144,46 +1143,6 @@ describe.skipIf(!RUN_REAL_BENCHMARK)(
        * Retrieval diagnostics: detailed rankings
        * ============================================================
        */
-
-      // for (const diagnostic of diagnostics) {
-      //   console.log(
-      //     "\n------------------------------------------------------------",
-      //   );
-
-      //   console.log(`${diagnostic.queryId}: ${diagnostic.query}`);
-
-      //   console.log(`Gold articles: ${diagnostic.goldArticles.join(", ")}`);
-
-      //   console.log(`Gold chunks: ${diagnostic.goldChunkIds.join(", ")}`);
-
-      //   console.log("\nVector:");
-
-      //   console.table(
-      //     diagnostic.vector.map((result) => ({
-      //       rank: result.rank,
-
-      //       article: result.articleNumber,
-
-      //       relevant: result.relevant ? "✓" : "✗",
-
-      //       chunk: result.chunkId,
-      //     })),
-      //   );
-
-      //   console.log("Vector + Reranker:");
-
-      //   console.table(
-      //     diagnostic.vectorReranked.map((result) => ({
-      //       rank: result.rank,
-
-      //       article: result.articleNumber,
-
-      //       relevant: result.relevant ? "✓" : "✗",
-
-      //       chunk: result.chunkId,
-      //     })),
-      //   );
-      // }
 
       /*
        * ============================================================

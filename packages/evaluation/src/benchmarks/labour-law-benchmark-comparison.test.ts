@@ -367,54 +367,6 @@ describe.skipIf(!RUN_REAL_BENCHMARK)("Labour Law retrieval benchmark", () => {
      * ------------------------------------------------------------
      */
 
-    // for (const diagnostic of diagnostics) {
-    //   console.log(
-    //     "\n------------------------------------------------------------",
-    //   );
-
-    //   console.log(`${diagnostic.queryId}: ${diagnostic.query}`);
-
-    //   console.log(`Gold articles: ${diagnostic.goldArticles.join(", ")}`);
-
-    //   console.log(`Gold chunks: ${diagnostic.goldChunkIds.join(", ")}`);
-
-    //   console.log("\nBM25:");
-
-    //   console.table(
-    //     diagnostic.bm25.map((result) => ({
-    //       rank: result.rank,
-    //       article: result.articleNumber,
-    //       score: result.score.toFixed(6),
-    //       relevant: result.relevant ? "✓" : "✗",
-    //       chunk: result.chunkId,
-    //     })),
-    //   );
-
-    //   console.log("Vector:");
-
-    //   console.table(
-    //     diagnostic.vector.map((result) => ({
-    //       rank: result.rank,
-    //       article: result.articleNumber,
-    //       score: result.score.toFixed(6),
-    //       relevant: result.relevant ? "✓" : "✗",
-    //       chunk: result.chunkId,
-    //     })),
-    //   );
-
-    //   console.log("Hybrid:");
-
-    //   console.table(
-    //     diagnostic.hybrid.map((result) => ({
-    //       rank: result.rank,
-    //       article: result.articleNumber,
-    //       score: result.score.toFixed(6),
-    //       relevant: result.relevant ? "✓" : "✗",
-    //       chunk: result.chunkId,
-    //     })),
-    //   );
-    // }
-
     /*
      * ------------------------------------------------------------
      * Aggregate diagnostic statistics
