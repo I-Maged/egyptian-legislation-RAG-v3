@@ -42,7 +42,7 @@ const nextConfig: NextConfig = {
   // Required for the small production Docker image: `next build` emits
   // `apps/web/.next/standalone/server.js` with only the files needed at
   // runtime (no devDeps, no source tree).
-  output: process.env.VERCEL ? undefined : "standalone",
+  ...(process.env.VERCEL ? {} : ({ output: "standalone" } as const)),
   transpilePackages: [
     "@egyptian-law/rag",
     "@egyptian-law/db",
