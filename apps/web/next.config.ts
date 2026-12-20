@@ -26,7 +26,9 @@ export function loadRootEnv(dir = rootDir): void {
       }
     }
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+    if (
+      !(error instanceof Error && "code" in error && error.code === "ENOENT")
+    ) {
       throw error;
     }
   }
@@ -40,7 +42,7 @@ const nextConfig: NextConfig = {
   // Required for the small production Docker image: `next build` emits
   // `apps/web/.next/standalone/server.js` with only the files needed at
   // runtime (no devDeps, no source tree).
-  output: "standalone",
+  output: process.env.VERCEL ? undefined : "standalone",
   transpilePackages: [
     "@egyptian-law/rag",
     "@egyptian-law/db",
