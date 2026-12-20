@@ -1,3 +1,5 @@
+import "server-only";
+
 import {
   getRagService as createRagService,
   type RagService,

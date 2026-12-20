@@ -1059,8 +1059,15 @@ describe("First impression", () => {
   it("keeps the existing disclaimer footer", () => {
     render(<Chat corpusFacts={corpusFacts} />);
 
-    expect(
-      screen.getByText("الإجابة تجريبية وليست استشارة قانونية ملزمة."),
-    ).toBeInTheDocument();
+    const disclaimer = screen.getByText(
+      /الإجابة تجريبية وليست استشارة قانونية ملزمة\./,
+    );
+
+    expect(disclaimer).toHaveTextContent(
+      "الإجابة تجريبية وليست استشارة قانونية ملزمة.",
+    );
+    expect(disclaimer).toHaveTextContent(
+      "الأسئلة تُرسَل إلى نموذج ذكاء اصطناعي مجاني وقد يراجعها بشر، فلا تكتب بيانات شخصية.",
+    );
   });
 });
