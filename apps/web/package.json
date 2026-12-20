@@ -17,6 +17,7 @@
     "@egyptian-law/core": "*",
     "@egyptian-law/generation": "*",
     "@egyptian-law/ingestion": "*",
+    "@egyptian-law/evaluation": "*",
     "@egyptian-law/rag": "*",
     "server-only": "^0.0.1"
   },
