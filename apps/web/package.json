@@ -17,7 +17,8 @@
     "@egyptian-law/core": "*",
     "@egyptian-law/generation": "*",
     "@egyptian-law/ingestion": "*",
-    "@egyptian-law/rag": "*"
+    "@egyptian-law/rag": "*",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
