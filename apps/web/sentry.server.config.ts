@@ -4,7 +4,8 @@ import { SENTRY_INIT_OPTIONS } from "./lib/sentry-before-send";
 
 const environment =
   process.env.SENTRY_ENVIRONMENT?.trim() ||
-  (process.env.VERCEL ? "production" : process.env.NODE_ENV);
+  process.env.VERCEL_ENV ||
+  process.env.NODE_ENV;
 
 Sentry.init({
   ...SENTRY_INIT_OPTIONS,
