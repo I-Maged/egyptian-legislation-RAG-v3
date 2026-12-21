@@ -10,15 +10,16 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@egyptian-law/core": "*",
+    "@egyptian-law/evaluation": "*",
+    "@egyptian-law/generation": "*",
+    "@egyptian-law/ingestion": "*",
+    "@egyptian-law/rag": "*",
+    "@sentry/nextjs": "^11.29.0",
     "dotenv": "^17.4.2",
     "next": "16.3.2",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "@egyptian-law/core": "*",
-    "@egyptian-law/generation": "*",
-    "@egyptian-law/ingestion": "*",
-    "@egyptian-law/evaluation": "*",
-    "@egyptian-law/rag": "*",
     "server-only": "^0.0.1"
   },
   "devDependencies": {

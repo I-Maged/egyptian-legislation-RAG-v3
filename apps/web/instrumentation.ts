@@ -1,3 +1,5 @@
+import type { Instrumentation } from "next";
+
 const REQUIRED_PRODUCTION_ENV = ["AUTH_SECRET", "DATABASE_URL"] as const;
 
 export async function register() {
@@ -26,4 +28,22 @@ export async function register() {
   // Fail server start with the full, per-variable message before any question
   // reaches a provider.
   resolveModelConfig(process.env);
+
+  if (process.env.SENTRY_DSN?.trim()) {
+    await import("./sentry.server.config");
+  }
 }
+
+export const onRequestError: Instrumentation.onRequestError = async (
+  error,
+  request,
+  context,
+) => {
+  if (process.env.NEXT_RUNTIME !== "nodejs" || !process.env.SENTRY_DSN?.trim()) {
+    return;
+  }
+
+  const Sentry = await import("@sentry/nextjs");
+
+  Sentry.captureRequestError(error, request, context);
+};

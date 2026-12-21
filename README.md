@@ -123,6 +123,11 @@ Without it the build fails on the first import of `@egyptian-law/db`. This is th
 | `EMBEDDING_PROVIDER`                            | `cloudflare`                                                      |
 | `EMBEDDING_MODEL`                               | `@cf/baai/bge-m3`                                                 |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Workers AI account and token                                      |
+| `SENTRY_DSN`                                    | Sentry project DSN (errors only, never questions or answers)      |
+| `SENTRY_ENVIRONMENT`                            | optional; defaults to the Vercel environment (`production`, `preview` or `development`) |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Sentry build credentials for source-map upload; Vercel only   |
+
+**Error tracking (Sentry).** Server-side only: `apps/web/sentry.server.config.ts` is initialised from `apps/web/instrumentation.ts` after the existing config validation, and Next's `onRequestError` hook captures route handler and server action errors without per-route try/catch blocks. Only errors are sent, never questions or answers: performance tracing, logs, Session Replay, PII, request headers/cookies/query strings/bodies, user identity, console breadcrumbs and breadcrumbs carrying request or response bodies are disabled or stripped. These safeguards are tested in `apps/web/lib/sentry-before-send.test.ts`. There is no client-side Sentry SDK in this change. Set up a Sentry email alert for new issues (in Sentry: **Alerts → Create Alert → Issues → When a new issue is created → Email → your address**); the free tier includes 5,000 errors a month, so keep event volume in mind. `SENTRY_DSN` and `SENTRY_ENVIRONMENT` are runtime variables for Vercel; `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` are build-time credentials for source-map upload and belong only in Vercel, never in a local `.env`. A local build without those three credentials succeeds and simply skips source-map upload.
 
 **Load the corpus once**, from a machine that has the repo, against the Neon database:
 
