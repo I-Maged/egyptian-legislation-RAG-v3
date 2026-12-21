@@ -2,6 +2,8 @@
 
 Ask a question in Arabic about Egyptian labour, public-finance or personal-status law and get an answer that cites the article it came from.
 
+![Arabic answer with citation cards naming the Egyptian labour law articles](docs/screenshots/answer-citations.png)
+
 **Live:** [egyptian-legislation-rag.vercel.app](https://egyptian-legislation-rag.vercel.app/). Answers come back in a few seconds. No account is needed for up to 5 questions an hour per IP address. An account, created with a shared access code, keeps your conversations and raises the budget to 20 questions an hour.
 
 **Stack:** Next.js 16 on Vercel, Postgres 16 with pgvector on Neon, embeddings from Cloudflare Workers AI (`@cf/baai/bge-m3`), generation from Gemini, Prisma 7, TypeScript monorepo, Node 22\. Ollama with `bge-m3` and `gemma4` stays the default when you run it locally, offline, with no hosted account.
@@ -16,6 +18,10 @@ The hard part was citations. The model does not reliably write the markers the p
 - Answers in Arabic with citation cards that name the law, the article number and the page it came from.
 - Keeps conversation history and per-answer feedback for signed-in users, and gives admins a review queue for suggested corpus edits, with an audit log.
 - Answers guests too. A guest question is not stored: no conversation, message, run or citation row is written for it.
+
+![Desktop landing page of the Egyptian legal assistant with the Arabic question box and suggested questions](docs/screenshots/landing-desktop.png)
+
+![Mobile view of the Egyptian legal assistant home page](docs/screenshots/landing-mobile.png)
 
 ## How it works
 
