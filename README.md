@@ -19,9 +19,9 @@ The hard part was citations. The model does not reliably write the markers the p
 - Keeps conversation history and per-answer feedback for signed-in users, and gives admins a review queue for suggested corpus edits, with an audit log.
 - Answers guests too. A guest question is not stored: no conversation, message, run or citation row is written for it.
 
-![Desktop landing page of the Egyptian legal assistant with the Arabic question box and suggested questions](docs/screenshots/landing-desktop.png)
-
-![Mobile view of the Egyptian legal assistant home page](docs/screenshots/landing-mobile.png)
+| Desktop                                                                                                                                                                      | Mobile                                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| <img src="docs/screenshots/landing-desktop.png" alt="Desktop landing page of the Egyptian legal assistant with the Arabic question box and suggested questions" width="640"> | <img src="docs/screenshots/landing-mobile.png" alt="Mobile view of the Egyptian legal assistant home page" width="180"> |
 
 ## How it works
 
