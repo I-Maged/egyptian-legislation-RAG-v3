@@ -5,8 +5,36 @@ import { UserProvider } from "./components/user-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://egyptian-legislation-rag.vercel.app"),
   title: "المساعد القانوني المصري",
   description: "مساعد قانوني تجريبي للتشريعات المصرية",
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: "المساعد القانوني المصري",
+    locale: "ar_EG",
+    title: "المساعد القانوني المصري",
+    description: "مساعد قانوني تجريبي للتشريعات المصرية",
+    images: [
+      {
+        url: "/og.png",
+        width: 1200,
+        height: 630,
+        alt: "Arabic legal assistant answer with cited Egyptian law articles",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "المساعد القانوني المصري",
+    description: "مساعد قانوني تجريبي للتشريعات المصرية",
+    images: [
+      {
+        url: "/og.png",
+        alt: "Arabic legal assistant answer with cited Egyptian law articles",
+      },
+    ],
+  },
 };
 
 export default function RootLayout({
