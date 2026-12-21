@@ -1,416 +1,197 @@
-# Egyptian Legislation RAG — A Retrieval-Augmented Generation System for Egyptian Legal Question Answering
+# Egyptian Legislation RAG
 
-> **Experimental prototype, not legal advice.** Answers are grounded in the ingested corpus with article-level citations. Always verify against the governing article.
+Ask a question in Arabic about Egyptian labour, public-finance or personal-status law and get an answer that cites the article it came from.
 
-Chat with Egyptian legislation (Labour, Financial, Personal-Affairs laws) in Arabic: retrieval-augmented generation over a Postgres + pgvector corpus, served by a Next.js app, with Ollama providing embeddings (`bge-m3`) and generation (`gemma4` local by default).
+**Live:** [egyptian-legislation-rag.vercel.app](https://egyptian-legislation-rag.vercel.app/). Answers come back in a few seconds. No account is needed for up to 5 questions an hour per IP address. An account, created with a shared access code, keeps your conversations and raises the budget to 20 questions an hour.
 
-**Keywords:** Retrieval-Augmented Generation, Egyptian Law, Arabic NLP, Semantic Search, Vector Search, Legal QA, pgvector, Human-in-the-Loop.
+**Stack:** Next.js 16 on Vercel, Postgres 16 with pgvector on Neon, embeddings from Cloudflare Workers AI (`@cf/baai/bge-m3`), generation from Gemini, Prisma 7, TypeScript monorepo, Node 22\. Ollama with `bge-m3` and `gemma4` stays the default when you run it locally, offline, with no hosted account.
 
-## Contents
+This started as my master's thesis and is now deployed and running on hosted providers.
 
-- [1. What Is This Project](#1-what-is-this-project)
-- [2. How to Run](#2-how-to-run)
-- [3. System Design](#3-system-design)
-- [4. Why Vector Search over BM25 & Hybrid](#4-why-vector-search-over-bm25--hybrid)
-- [5. Final Results & Evaluation](#5-final-results--evaluation)
-- [6. Repository Map & Tech Stack](#6-repository-map--tech-stack)
-- [7. Limitations & Future Work](#7-limitations--future-work)
+The hard part was citations. The model does not reliably write the markers the prompt asks for: it puts an article number, a page number or Arabic-Indic digits where the index of the retrieved source belongs, sometimes inside brackets of its own. A parser that only accepts `[n]` throws real citations away, so a correct answer arrives looking unsourced. The pipeline now reads what the model actually wrote, resolves every marker against the retrieved chunks, drops the ones it cannot resolve, refuses outright when nothing survives, and marks the answer as degraded when only some markers dropped, keeping the sentence the model wrote. That state is stored with the answer, so the notice survives a reload.
 
----
+## What it does
 
-## 1. What Is This Project
+- Retrieves over 802 article-level chunks from 16 documents: the labour law (No. 14 of 2025), the unified public finance law (No. 6 of 2022), and 14 personal-status statutes covering inheritance, wills, guardianship and the litigation rules around them.
+- Answers in Arabic with citation cards that name the law, the article number and the page it came from.
+- Keeps conversation history and per-answer feedback for signed-in users, and gives admins a review queue for suggested corpus edits, with an audit log.
+- Answers guests too. A guest question is not stored: no conversation, message, run or citation row is written for it.
 
-### 1.1 Problem
+## How it works
 
-Access to Egyptian law is a retrieval + generation problem: provisions are scattered across long statutes, written in formal Arabic with article/section hierarchy, OCR noise, and diacritic/tatweel variation, while users ask conversational natural-language questions. Keyword search and manual navigation miss paraphrases, morphological variants, and cross-article conditions/exceptions.
+**Request path.** `POST /api/chat` → rate limit → `RagService` → embed the query → pgvector cosine search, top 10 → numbered context `[1]…[n]` → generate → sanitize → resolve citations → persist `Message`, `RagRun` and `RagCitation`. A saved answer therefore keeps its citations, its timing and its degraded state, which is what the citation cards and the admin quality view read.
 
-### 1.2 Solution
+**Retrieval is vector-only.** `bge-m3` puts questions and articles in one 1024-dimension space, and pgvector ranks by cosine distance. BM25 and hybrid RRF remain in `packages/db/src/repositories/` for experiments but are not on the request path. A reranker (0.45 exact phrase, 0.35 term coverage, 0.20 retrieval score) is in `packages/ingestion/src/retrieval/reranker.ts` and was measured; it scored below plain vector search on the Financial set (MRR 0.7600 against 0.8928) and stayed out of the runtime.
 
-An experimental, source-aware RAG system integrating three domains — **Labour Law, Financial Law, Personal-Affairs Law** — into a common article-oriented corpus:
+**Corpus loading is one command, and it verifies itself.** `reindex:db` upserts chunks and embeddings by stable id, diffs the database ids against `data/embeddings/reindex-v3.3.0/manifest.json`, preflights every chunk that an existing citation points at, prunes stale rows in a single transaction, and then re-checks the id set rather than the row count. It refuses to touch anything when a stale chunk is still cited. A destructive rebuild is a separate command (`reindex:db:rebuild`). Because a load against a remote database moves every chunk over the network, the transaction timeout is configurable: `CORPUS_LOAD_TRANSACTION_TIMEOUT_MS` (default 60000\) and `CORPUS_LOAD_TRANSACTION_MAX_WAIT_MS` (default 10000).
 
-- **Article-level chunking (not char splitting):** each `LawChunk` preserves legal identity — law, article number/title, hierarchy, full legal text, embedding text, source order, provenance (`source_file`, `page_start/end`), and processing metadata. Conditions, exceptions, penalties, and cross-references stay together.
-- **Semantic runtime:** query → `bge-m3` 1024-d embedding → Postgres + pgvector cosine search (`<=>`) → source-aware context (`[1]`, `[2]`, …) → Arabic answer via Ollama-compatible LLM (`gemma4` local default) with extracted article-level citations.
-- **Human-in-the-loop maintenance:** registered users suggest additions/edits; admins review and maintain directly. An approved change generates a fresh embedding for the affected article, then updates article + embedding transactionally with audit records. Maintenance is data management, not retraining.
-- **Arabic-first UX:** RTL chat, loading states, source cards (law, article, source file, page), conversation history, feedback buttons.
+**Personal status is 14 instruments, not one law.** The source PDF is a compilation issued between 1920 and 2000: among them Law 25 of 1920 on alimony, Decree-Law 25 of 1929, Inheritance Law 77 of 1943, Wills Law 71 of 1946, Decree-Laws 118 and 119 of 1952, Litigation Law 1 of 2000, and Ministerial Decisions 3269 of 1985 and 1086 to 1090 of 2000\. The first corpus treated it as one document with 92 chunks and article numbers as unique, so Article 2 from different instruments could merge into one chunk and a retrieved provision could be attributed to the wrong law. Instrument-aware parsing and a canonicalizer that emits one canonical document per instrument fixed it: 14 documents, 426 chunks, each bound to its own instrument and chapter where the parser has one, with a test asserting the 14 document ids and the chunk total. Extraction was also incomplete: 390 records reconstructed into 384 articles, then a targeted recovery pass found 42 more, and those are flagged as recovery OCR for review rather than merged silently.
 
-### 1.3 Scope and non-goals
+**Citations are a policy, not a prompt detail.** `packages/rag/src/citation-rule.ts` holds the single format instruction every prompt interpolates; a second copy of the rule drifted out of sync once and made the server discard real citations. On the way out, `resolveCitations` matches each marker to a retrieved chunk, and `RagService` decides the outcome: all markers unresolved and the answer becomes a refusal ("the available information is not enough"), some unresolved and the answer keeps its text with `citationsDegraded`, `droppedCitationCount` and the dropped ids stored on the run. Brackets that follow the Arabic words for article or number are read as article numbers, not citation markers.
 
-- Covers the three ingested domains only — not full Egyptian legislation, no Official Gazette sync.
-- No legal certification; does not replace a lawyer.
-- Local-first inference (no mandatory cloud account); `gemma4:cloud` is an opt-in override.
+**Providers resolve from env, and fail loudly.** `packages/rag/src/model-config.ts` turns `GENERATION_PROVIDER` and `EMBEDDING_PROVIDER` into a validated config, collects every problem instead of the first, and refuses the Ollama path when `VERCEL=1`, because local Ollama is not reachable from Vercel. The same check runs at boot (`apps/web/instrumentation.ts`), so a misconfigured deployment fails to start or fails `/api/health` rather than failing on someone's first question. `AUTH_SECRET` and `DATABASE_URL` are validated at boot in production.
 
----
+**Auth and abuse control.** Username and password with scrypt hashing. The session cookie is HMAC-SHA256 signed, lasts 7 days, and is backed by a row that stores only the token's SHA-256 hash, so deleting the row ends a stolen cookie immediately. Sign-up is gated by one shared access code checked on the server, and fails closed when the code is unset. Limits are counted in Postgres, so they hold across serverless instances: sign-up 5 an hour per IP, sign-in 10 an hour per IP plus email with a 50 an hour per-IP ceiling, chat 20 an hour per user and 5 an hour per IP for guests. A nightly job deletes expired sessions and rate-limit rows. With no trusted source for the client IP in production the IP-scoped routes return 503 instead of running unprotected; on Vercel the platform's own header is the source.
 
-## 2. How to Run
+**Secrets stay server-side.** The modules that read them import `server-only`. A test fails the build if `NEXT_PUBLIC_` appears anywhere in the web app, if a client component reads any env var other than `NODE_ENV`, or if a secret-reading module loses its `server-only` import. No env var carries a `NEXT_PUBLIC_` prefix.
 
-### 2.1 Quick demo (prebuilt image, no source build)
+**The UI says what the model is.** Every conversation shows that questions go to a free AI model, may be reviewed by humans, and that personal data should not be entered. The home page's corpus line (three laws, 802 indexed articles, 200 evaluation questions, 200 verified citations) is read from the live database and from the gold datasets, and the page still renders when the database is down.
 
-Prerequisites: [Docker](https://docs.docker.com/get-docker/) and [Ollama](https://ollama.com/download). Disk: ~650 MB app image + ~1.1 GB `bge-m3` + several GB for `gemma4`.
+## Run it locally
 
-```bash
-git clone https://github.com/I-Maged/egyptian-legislation-RAG-v3.git && cd egyptian-legislation-RAG-v3
-bash scripts/setup-recruiter.sh   # creates .env with generated secrets
+Prerequisites: Node 22, Docker (for Postgres), and [Ollama](https://ollama.com/download).
 
+```sh
+git clone https://github.com/I-Maged/egyptian-legislation-RAG-v3.git
+cd egyptian-legislation-RAG-v3
+npm ci
+
+# Generate the Prisma client. It is gitignored and there is no prepare hook,
+# so nothing imports @egyptian-law/db until this runs.
+npm run prisma:generate --workspace @egyptian-law/db
+
+# Postgres 16 + pgvector
+docker compose -f packages/db/docker-compose.yml up -d
+
+export DATABASE_URL="postgresql://postgres:postgres@localhost:5432/egyptian_law_rag_v3?schema=public"
+
+# Schema, then the corpus: 16 documents, 802 chunks, 802 embeddings, loaded
+# from the canonical data and the embedding files committed in this repo.
+(cd packages/db && npm exec -- prisma migrate deploy --schema ./prisma/schema.prisma)
+npm run reindex:db --workspace @egyptian-law/ingestion
+
+# Local models, no account needed
 ollama pull bge-m3
-ollama pull gemma4                # local model, no account needed
+ollama pull gemma4
 
-# Pre-seeded legal corpus: download corpus-public.dump from the latest
-# GitHub Release and save it as packages/db/seed/data/corpus.dump
-# (see packages/db/seed/data/README.md). Optional but recommended —
-# without it the app boots with an empty database.
-
-docker compose -f docker-compose.pull.yml up -d
+cp .env.example .env    # set AUTH_SECRET (openssl rand -hex 32) and OLLAMA_HOST
+npm run dev --workspace web
 ```
 
-Open **http://localhost:3000** (liveness probe: `/api/health`).
-First start takes a few minutes (seed restore + migrations); follow it with
-`docker logs egyptian-law-rag-postgres-1` and `docker logs egyptian-law-rag-web-1`.
-To stop: `docker compose -f docker-compose.pull.yml down`.
+Open [http\://localhost:3000](http://localhost:3000). Liveness is `/api/health`; it checks the model configuration, not the database.
 
-| What                                                       | Where                             |
-| ---------------------------------------------------------- | --------------------------------- |
-| Demo compose (prebuilt `magedhanafy/egyptian-law-rag-web`) | `docker-compose.pull.yml`         |
-| Build-from-source compose (contributors)                   | `docker-compose.yml`              |
-| Seed dump instructions                                     | `packages/db/seed/data/README.md` |
-| RAGAS evaluation (local Python, not containerized)         | `evaluation/ragas/README.md`      |
+`.env` is read by the web app through `apps/web/next.config.ts`, which loads the root `.env` and then the root `.env.local`. Keep `AUTH_SECRET` in one place: a second copy in `.env.local` silently changes the signing key between processes. For a laptop Ollama set `OLLAMA_HOST=http://127.0.0.1:11434`, since the example value targets Docker. A `.env.local` inside `apps/web` is loaded by Next.js before `next.config.ts` and silently wins over the root file, which is why it is not used here.
 
-Notes:
+Local generation runs on CPU and is slow, which is why the deployed version exists. Set `GENERATION_MODEL=gemma4:cloud` only if you have an Ollama account and internet; local `gemma4` needs neither.
 
-- Ollama is **external**, not containerized. Inside Docker, `localhost` means the web container, so the app talks to Ollama via `OLLAMA_HOST` (default `http://host.docker.internal:11434`, mapped on Linux too via `extra_hosts`).
-- Cloud generation models (e.g. `GENERATION_MODEL=gemma4:cloud`) are an opt-in override: they need `ollama signin` (Ollama.com account) plus internet, and Ollama occasionally retires them. The default is the local `gemma4`.
-- Local thinking models (e.g. `GENERATION_MODEL=gemma4:e2b`) are supported: `GENERATION_THINK=false` (the default) keeps them from spending their whole token budget on an internal trace before answering. To try bounded reasoning, set `GENERATION_THINK=low` (or `medium`/`high`) — no code change needed. `GENERATION_TIMEOUT_MS` (default `120000`) turns a stalled generation into a visible error instead of an endless loading indicator.
-- Images: Postgres (`pgvector/pgvector`) is multi-arch. The web image is currently `linux/amd64` (Apple Silicon runs it via Rosetta 2); `linux/arm64` is planned — see `docker-compose.yml` to build natively.
-- To re-seed from scratch: `docker compose -f docker-compose.pull.yml down -v` (**deletes** the demo database volume), place the dump, then `up -d`.
-- Maintainers: the quickstart above needs a GitHub Release containing `corpus-public.dump` (sanitized public corpus — see `packages/db/seed/data/README.md`); without it, step 2 has nothing to download.
-- Config reference: [`.env.example`](.env.example) (`POSTGRES_*`, `WEB_PORT=3000`, `AUTH_SECRET`, `OLLAMA_HOST`, `EMBEDDING_MODEL=bge-m3`, `GENERATION_MODEL=gemma4`, `GENERATION_THINK=false`, `GENERATION_TIMEOUT_MS=120000`). Use URL-safe `POSTGRES_PASSWORD` (no `@ : / ? #`).
+`docker compose up --build -d` runs the whole thing in containers instead. That path starts from an empty database and expects a corpus dump at `packages/db/seed/data/corpus.dump` (`packages/db/seed/data/` is gitignored), so either load the corpus with `reindex:db` against the container's database or bring your own dump.
 
-### 2.2 For contributors (build from source)
+## Tests and CI
 
-```bash
-cp .env.example .env   # then fill POSTGRES_PASSWORD + AUTH_SECRET
-docker compose up --build -d
+```sh
+npm run typecheck            # regenerates the Prisma client, then tsc
+CI=1 npm test                # unit suite; model-gated suites skip themselves
+npm run test:db              # database suites: real pgvector, no model
+npm run build --workspace web
 ```
 
-Local dev (without Docker) still uses `packages/db/docker-compose.yml` for Postgres plus an optional root `.env.local` for machine-local overrides (e.g. `OLLAMA_HOST=http://127.0.0.1:11434`). See `evaluation/ragas/README.md` for the Python evaluator.
+The GitHub Actions `check` job runs on every push: install from the lockfile, generate the Prisma client, migrate a `pgvector/pgvector:0.8.0-pg16` service from empty, load the corpus into it, typecheck, run the suite, and build the web app with a placeholder `DATABASE_URL`. The build step is not decoration: it is the only thing that type-checks the `.tsx` components, because the root `tsconfig.json` covers `**/*.ts` only.
 
-### 2.3 Tests
+Two more workflows run nightly and on demand. `integration.yml` repeats the from-empty-database path and runs the database suites that need no model, and is where the model-gated suites will go. `cleanup.yml` posts to `/api/cron/cleanup` with `CRON_SECRET` to delete expired sessions and rate-limit rows; the route fails closed when the secret is missing.
 
-```bash
-npx vitest run
+Model-dependent suites (three real-model smoke runs and five benchmarks) are gated behind `RUN_*=1` flags and never run in CI. Run them through the npm scripts, which keep the gates intact (`scripts/run-gated.mjs`); calling `vitest` directly skips the gate.
+
+## Deploy
+
+The deployed instance runs on Vercel with Neon Postgres, Cloudflare Workers AI embeddings and Gemini generation.
+
+**Build Command override.** The Prisma client is gitignored and `npm ci` has no prepare hook, so the build has to generate it first. The Vercel Root Directory is `apps/web`, so the command steps up to the repository root first. Set the project's Build Command to:
+
+```sh
+cd ../.. && npm run prisma:generate --workspace @egyptian-law/db && npm run build --workspace web
 ```
 
-Requires the dev database to be up **and migrated with data**: start `packages/db/docker-compose.yml`, then `prisma migrate deploy` in `packages/db/` (schema only is not enough — the `bm25`/`vector`/`hybrid` suites query real corpus rows; restore `packages/db/seed/data/corpus.dump` or ingest). Also unset any `OLLAMA_*`/`EMBEDDING_*`/`GENERATION_*` env vars in the test shell: provider defaults fall back to them and assertions expect the localhost defaults. Live-Ollama suites stay skipped unless their `RUN_*=1` flags are set.
+Without it the build fails on the first import of `@egyptian-law/db`. This is the step most likely to cost you an hour.
 
----
+**Environment variables** (all server-side, none prefixed `NEXT_PUBLIC_`):
 
-## 3. System Design
+| Variable                                        | Value on Vercel                                                   |
+| :---------------------------------------------- | :---------------------------------------------------------------- |
+| `DATABASE_URL`                                  | Neon pooled connection string (host contains `-pooler`)           |
+| `AUTH_SECRET`                                   | `openssl rand -hex 32`                                            |
+| `SIGNUP_ACCESS_CODE`                            | the shared code you hand out; sign-up fails closed without it     |
+| `CRON_SECRET`                                   | `openssl rand -hex 32`, also a GitHub Actions secret              |
+| `GENERATION_PROVIDER`                           | `gemini` (required: `VERCEL=1` refuses Ollama)                    |
+| `GENERATION_MODEL`                              | a Gemini model id from Google AI Studio; must start with `gemini` |
+| `GEMINI_API_KEY`                                | Google AI Studio key                                              |
+| `EMBEDDING_PROVIDER`                            | `cloudflare`                                                      |
+| `EMBEDDING_MODEL`                               | `@cf/baai/bge-m3`                                                 |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Workers AI account and token                                      |
 
-### 3.1 Runtime architecture
+**Load the corpus once**, from a machine that has the repo, against the Neon database:
 
-```mermaid
-flowchart TB
-    subgraph Public["Public app boundary"]
-        U["Users<br/>Browser / mobile"]
-        WEB["Next.js Web<br/>UI + API routes<br/>Next 16"]
-        AUTH["Auth & sessions<br/>Prisma + cookies<br/>scrypt + HMAC"]
-    end
-    subgraph Runtime["Runtime boundary"]
-        RAG["RAG service<br/>retrieve -> context -> generate -> citations"]
-        PG[("Postgres + pgvector<br/>legal corpus + metadata<br/>Prisma")]
-        EMB["Ollama embeddings<br/>bge-m3 · 1024d"]
-        GEN["Ollama generation<br/>gemma4 local default"]
-    end
-    U -- HTTPS --> WEB
-    AUTH -- session --> WEB
-    WEB -- query --> RAG
-    RAG -- retrieval<br/>embedding &lt;=&gt; query_vec --> PG
-    RAG -. embed .-> EMB
-    RAG -- answer --> GEN
-    WEB -. HITL suggestions / admin review .-> PG
+```sh
+DATABASE_URL="<neon-url>" CORPUS_LOAD_TRANSACTION_TIMEOUT_MS=600000 CORPUS_LOAD_TRANSACTION_MAX_WAIT_MS=60000 \
+  npm run reindex:db --workspace @egyptian-law/ingestion
 ```
 
-**Request path:** browser → Next.js → auth-guarded `/api/chat` → RAG service (`retrieve topK=10 → buildContext [1],[2] → generate → extractCitationIds`) → Postgres + pgvector, grounded by `bge-m3` embeddings and `gemma4` generation (local default; the published evaluation used `gemma4:cloud`). Offline evaluation (internal benchmark + RAGAS) probes the same RAG service without changing prompts or chunking.
-
-### 3.2 Ingestion → query data flow
-
-1. **Parse:** `packages/ingestion/src/parser/` (`pdfjs-dist`, Arabic normalization / diacritic strip, Qwen recovery) → `data/input/`, `data/pdf/`, `data/raw/`.
-2. **Canonicalize:** `packages/ingestion/src/canonical/` → validated `LawChunk {id, article_number/title, text, text_for_embedding, hierarchy[], provenance, source_order}` → `data/canonical/`.
-3. **Embed:** `POST {OLLAMA_HOST}/api/embed {model: bge-m3}` → 1024-d vectors → `data/embeddings/reindex-v3.3.0/` + `manifest.json`.
-4. **Index DB:** `reindex-db` (`loadCanonicalCorpora` → manifest ID sets → `assertEmbeddingIntegrity` → citation preflight → stable-ID upserts → single-transaction stale prune → ID-set verification) populates `law_documents → law_chunks → law_chunk_embeddings(vector(1024))`. A remote load may need a larger corpus-load transaction timeout (`CORPUS_LOAD_TRANSACTION_TIMEOUT_MS`, e.g. `600000` ms). A destructive rebuild is a separate maintenance command (`reindex:db:rebuild`). A value passed inline on the command still wins: `CORPUS_LOAD_TRANSACTION_TIMEOUT_MS=600000 CORPUS_LOAD_TRANSACTION_MAX_WAIT_MS=60000 npm --workspace @egyptian-law/ingestion run reindex:db`.
-5. **Query:** `POST /api/chat` → `getRagService()` → `embed(query)` → `PostgresVectorRetriever.search()` → `BaselineReranker` (`0.45 exactPhrase + 0.35 termCoverage + 0.20 normRetrieval`) → `buildContext()` → `OllamaGenerationProvider.chat()` → `sanitize + extractCitationIds()` → persist `Message + RagRun + RagCitation` → `{answer, citations, messageId}`.
-
-Retrieval modes in code (benchmark/eval only except vector): vector cosine (`vector.repository.ts`), BM25 (`to_tsvector('simple') @@ to_tsquery`, Arabic stopword strip; in-memory `k1=1.2, b=0.75`), hybrid RRF fusion (`rrfK=60`, in-memory; `hybrid.repository.ts` is a thin vector wrapper). Production and final eval use **vector-only** (`topK=10`, candidate `topK=40` for RAGAS export).
-
-### 3.3 Request sequence
-
-```mermaid
-sequenceDiagram
-    participant U as User
-    participant W as Next.js Web App
-    participant API as API /api/chat
-    participant Auth as Auth Guard
-    participant RAG as RagService
-    participant VR as VectorRetriever (pgvector)
-    participant DB as PostgreSQL+pgvector
-    participant LLM as GenerationProvider
-    U->>W: Enter legal question (Arabic)
-    W->>API: POST /api/chat {conversationId?, message}
-    API->>Auth: Validate session / role
-    Auth-->>API: User identity (or 401)
-    API->>DB: Load/create Conversation + insert USER Message
-    DB-->>API: messageId, conversationId
-    API->>RAG: query(request)
-    RAG->>VR: retrieve(topK, query embedding)
-    VR->>DB: Query topK by embedding distance
-    DB-->>VR: LawChunks + scores
-    VR-->>RAG: RagRetrievalResult[]
-    Note over RAG: buildContext() serialize [1],[2]...
-    RAG->>LLM: generate(systemPrompt + context + question)
-    LLM-->>RAG: Arabic answer with citations
-    Note over RAG: extractCitationIds() + sanitize()
-    RAG-->>API: RagResponse {answer, context, citations}
-    API->>DB: insert ASSISTANT Message + RagRun + RagCitations
-    DB-->>API: ok
-    API-->>W: {answer, citations, messageId}
-    W->>U: Display answer + clickable citations + feedback
-```
-
-Auth: `scrypt(salt:hash)` + `HMAC-SHA256` cookie `law_session` (7d TTL) backed by a `sessions` row storing only the token's SHA-256 hash — verification rejects missing/expired rows and refreshes `last_used_at`, sign-out deletes the row (so deleting a row ends a stolen cookie immediately). `/admin*` is ADMIN-only and additionally verified server-side in the admin layout; `/api/chat|conversations|messages` require `getCurrentUser()` → `401`. Sign-up is gated by the server-checked `SIGNUP_ACCESS_CODE` (no email verification or password reset). Docker entrypoint fails fast without `AUTH_SECRET`/`DATABASE_URL`, retries `prisma migrate deploy`.
-
-### 3.4 Data model
-
-```mermaid
-erDiagram
-    users ||--o{ conversations : has
-    users ||--o{ law_suggestions : proposes
-    users ||--o{ audit_logs : performs
-    users ||--o{ feedbacks : gives
-    conversations ||--o{ messages : contains
-    messages ||--o{ feedbacks : receives
-    messages ||--|| rag_runs : produces
-    law_documents ||--o{ law_chunks : splits_into
-    law_chunks ||--|| law_chunk_embeddings : has
-    rag_runs ||--o{ rag_citations : cites
-    law_chunks ||--o{ rag_citations : cited_by
-    users {
-        string id PK
-        string email UK
-        string password_hash
-        string role
-    }
-    conversations {
-        string id PK
-        string user_id FK
-        string title
-    }
-    messages {
-        string id PK
-        string conversation_id FK
-        string role
-        string content
-    }
-    rag_runs {
-        string id PK
-        string message_id FK
-        string model
-        int retrieval_time_ms
-        int generation_time_ms
-    }
-    law_documents {
-        string id PK
-        string law_name
-        string law_number
-        int year
-        string jurisdiction
-    }
-    law_chunks {
-        string id PK
-        string document_id FK
-        string article_number
-        string text_for_embedding
-        int source_page_start
-        string hierarchy
-    }
-    law_chunk_embeddings {
-        string chunk_id PK, FK
-        string model
-        int dimensions
-    }
-    rag_citations {
-        string id PK
-        string rag_run_id FK
-        string chunk_id FK
-        int rank
-        float score
-    }
-```
+Every chunk is upserted over the network, so the 60-second default is too short for a remote load. `.env.example` documents the rest.
 
-Provenance chain: `law_documents → law_chunks (+embeddings) → rag_citations → rag_runs → messages → conversations → users`, plus governance `feedbacks / law_suggestions / audit_logs`.
+**Cleanup.** Add `CLEANUP_URL` (your deployment plus `/api/cron/cleanup`) and `CRON_SECRET` as repository secrets for `cleanup.yml`. Nothing breaks without it except table growth; the limiter keeps working.
 
-### 3.5 Screenshots
+## Evaluation
 
-UI snapshots of the chat experience (English + Arabic) and the human-in-the-loop flow.
+200 questions across all three bodies of law, one code path: the same chunking, embeddings, prompts and retrieval settings as production. Gold answers are corrected overlays over the draft sets (`packages/evaluation/src/datasets/*-gold-corrections.ts`).
 
-![English chat UI](screenshots/01%20-%20English.jpeg)
+The numbers below are copied from the committed artifacts in `data/evaluation/<law>-v3/`. Retrieval and internal generation come from `experiment-results.json`, RAGAS from `ragas-results.json`.
 
-_English-language conversation with source-aware answer and citation cards._
+| Law             | Queries | R@1    | R@10   | MRR    | Citation correctness | Pass rate      |
+| :-------------- | :------ | :----- | :----- | :----- | :------------------- | :------------- |
+| Financial       | 65      | 0.8231 | 1.0000 | 0.8928 | 1.0000               | 0.9538 (62/65) |
+| Labour          | 65      | 0.8308 | 0.9923 | 0.9044 | 1.0000               | 1.0000         |
+| Personal status | 70      | 0.8714 | 1.0000 | 0.9333 | 1.0000               | 1.0000         |
 
-![Arabic chat UI](screenshots/02%20-%20Arabic.jpeg)
+Internal generation, judged by the same model that generated the answers:
 
-_Arabic RTL conversation._
+| Law             | Correctness | Faithfulness | Citation correctness | Pass rate |
+| :-------------- | :---------- | :----------- | :------------------- | :-------- |
+| Financial       | 0.9785      | 0.9846       | 1.0000               | 0.9538    |
+| Labour          | 1.0000      | 1.0000       | 1.0000               | 1.0000    |
+| Personal status | 0.9957      | 0.9986       | 1.0000               | 1.0000    |
 
-![Arabic answer with citations](screenshots/03%20-%20Arabic%20Citation.jpeg)
+RAGAS 0.4.3, top 10 retrieval, 40 candidates:
 
-_Answer grounded in cited articles ([1], [2], …)._
+| Law             | Faithfulness | Answer relevancy | Context precision | Context relevance |
+| :-------------- | :----------- | :--------------- | :---------------- | :---------------- |
+| Financial       | 0.9821       | 0.8713           | 0.7959            | 0.9808            |
+| Labour          | 0.9765       | 0.8588           | 0.8531            | 0.9654            |
+| Personal status | 0.9833       | 0.8140           | 0.8954            | 1.0000            |
 
-![Human-in-the-loop review](screenshots/04%20-%20HITL.jpeg)
+**Provenance, because it changes how you read these.** Every figure above was produced with `gemma4:cloud` as both generator and judge, `bge-m3` embeddings and RAGAS 0.4.3, before the project moved to hosted providers. A rerun today with no overrides uses the local `gemma4` model, so it will not reproduce these exact numbers. The deployed app answers with Gemini, and no evaluation has been run against the deployed Gemini answers: the retrieval metrics do not depend on the generation model, the generation and RAGAS numbers do. Published Labour rows come from `data/evaluation/labour-v3/`, not `labour-law-v3/`.
 
-_Human-in-the-loop review._
+To rerun: `npm run evaluation:financial:full` (or `:personal:full`), which chains the internal benchmark, the RAGAS export, the evaluation, the claim-level faithfulness diagnostic and the inspection report. The Python evaluator lives in `evaluation/ragas/` and is not containerized.
 
----
+BM25 and hybrid retrieval are implemented and were benchmarked, but their result tables are not here: those runs are not committed under `data/evaluation/`, and a number nobody can regenerate is worse than no number. The comparison code is in `packages/db/src/repositories/` and `packages/ingestion/src/retrieval/`.
 
-## 4. Why Vector Search over BM25 & Hybrid
+## Limitations
 
-BM25 struggles here with Arabic morphology, paraphrase (“إجازة” vs “عطلة”), diacritic/tatweel noise, and article-identifier queries; hybrid RRF adds a second index + fusion tuning without consistent gain. Vector search (`bge-m3` shared Q↔article space, pgvector `<=>`) is the only system with **zero misses in top-10 across all three laws**, matches or beats hybrid on `R@3/R@5/nDCG`, and is simpler/cheaper to operate.
+- **Three bodies of law, 16 documents, a fixed snapshot.** No commercial law, no Official Gazette sync, no amendment tracking. A question about a law outside the corpus gets an honest "the context is not enough" rather than a guess, which is the right behaviour and also the visible edge of the corpus.
+- **200 questions is a small evaluation set.** One gold set, no human relevance judging, no adversarial or multi-article questions yet.
+- **Answer relevancy is the weakest metric** (0.81 to 0.87). Answers are faithful and correctly cited more often than they are direct; context sizing and prompt work are the obvious next step.
+- **No approximate nearest-neighbour index.** The corpus is small enough for an exact scan over 802 vectors, and at this size that is simpler to reason about. It is the first thing to change at a larger corpus.
+- **Guests get no history**, and accounts are gated by a shared code with no email verification and no password reset. Opening sign-up to strangers needs both, plus a domain.
+- **Arabic only.** The UI, the prompts and the corpus are Arabic; there is no English answer path.
+- **Free tiers are visible to the user.** Generation runs on a free Gemini tier that can be rate limited, which is why the app tells people their questions go to a free model that may be reviewed by humans.
+- **No error tracking or uptime monitoring** beyond `/api/health` and server logs.
+- **Local generation on CPU is slow**, which is the reason the hosted providers exist at all.
 
-### Financial Law (65 queries)
+## Repository map
 
-| system | R@1    | R@3    | R@5    | R@10   | P@5    | P@10   | MRR    | nDCG@5 | nDCG@10 |
-| ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------- |
-| bm25   | 0.6846 | 0.8615 | 0.9231 | 0.9538 | 0.1877 | 0.0969 | 0.7917 | 0.8222 | 0.8315  |
-| vector | 0.8231 | 0.9692 | 0.9846 | 1.0000 | 0.2000 | 0.1015 | 0.8928 | 0.9140 | 0.9195  |
-| hybrid | 0.8385 | 0.9538 | 0.9692 | 0.9846 | 0.1969 | 0.1000 | 0.9032 | 0.9187 | 0.9236  |
+| Path                             | What is in it                                                                                                                        |
+| :------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`                       | Next.js app: chat UI, `/api/chat`, `/api/cron/cleanup`, auth actions, admin review pages, the corpus line, the sidebar drawer        |
+| `packages/core`                  | Canonical `LawDocument` / `LawChunk` types, zod schemas, citation parsing, typed errors                                              |
+| `packages/db`                    | Prisma schema and migrations, pgvector and BM25 repositories, session and rate-limit tables, the corpus transaction helper           |
+| `packages/ingestion`             | PDF parsing and Arabic normalisation, canonicalisation, embedding providers (Ollama and Cloudflare), the authoritative corpus loader |
+| `packages/rag`                   | `RagService`, retrieval, context building, prompt, model configuration, citation resolution                                          |
+| `packages/generation`            | Generation providers (Ollama, Gemini), the Arabic legal prompt, answer sanitising                                                    |
+| `packages/evaluation`            | Gold datasets, retrieval metrics, the internal LLM-judge benchmark, the RAGAS export                                                 |
+| `data/canonical`                 | 16 canonicalised documents, the input to embedding and loading                                                                       |
+| `data/embeddings/reindex-v3.3.0` | 802 committed embeddings plus `manifest.json`, the source of truth for corpus counts                                                 |
+| `data/evaluation`                | Committed evaluation artifacts behind every number above                                                                             |
+| `evaluation/`                    | Evaluation pipeline notes and the Python RAGAS evaluator                                                                             |
+| `.github/workflows`              | `check` on every push, `integration` nightly, `cleanup` nightly                                                                      |
 
-Diagnostic: `bm25 62/3 missed | vector 65/0 | hybrid 64/1`.
+## Disclaimer
 
-### Labour Law (65 queries)
-
-| system | R@1    | R@3    | R@5    | R@10   | P@5    | P@10   | MRR    | nDCG@5 | nDCG@10 |
-| ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------- |
-| bm25   | 0.6615 | 0.7846 | 0.8308 | 0.9077 | 0.1662 | 0.0908 | 0.7428 | 0.7564 | 0.7825  |
-| vector | 0.8308 | 0.9615 | 0.9923 | 0.9923 | 0.2000 | 0.1000 | 0.9044 | 0.9249 | 0.9249  |
-| hybrid | 0.7692 | 0.9385 | 0.9692 | 0.9923 | 0.1938 | 0.1000 | 0.8586 | 0.8832 | 0.8917  |
-
-Diagnostic: `bm25 59/6 | vector 65/0 | hybrid 65/0`.
-
-### Personal-Affairs Law (70 queries)
-
-| system | R@1    | R@3    | R@5    | R@10   | P@5    | P@10   | MRR    | nDCG@5 | nDCG@10 |
-| ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------- |
-| bm25   | 0.7500 | 0.8643 | 0.9071 | 0.9214 | 0.1829 | 0.0943 | 0.8213 | 0.8378 | 0.8423  |
-| vector | 0.8714 | 1.0000 | 1.0000 | 1.0000 | 0.2114 | 0.1130 | 0.9333 | 0.9516 | 0.9516  |
-| hybrid | 0.8357 | 0.9214 | 0.9643 | 1.0000 | 0.1943 | 0.1014 | 0.8995 | 0.9092 | 0.9214  |
-
-Diagnostic: `bm25 65/5 | vector 70/0 | hybrid 70/0`.
-
-**Decision:** `db-vector` selected as primary runtime. BM25/hybrid code remains for experiments (`packages/db/src/repositories/`, `packages/ingestion/src/retrieval/`), but the benchmark and RAGAS paths are intentionally vector-only.
-
----
-
-## 5. Final Results & Evaluation
-
-> Sources: [`evaluation/Law-Evaluation-Pipeline.md`](evaluation/Law-Evaluation-Pipeline.md), [`evaluation/ragas/README.md`](evaluation/ragas/README.md).
-
-> **Result provenance.** The retrieval, generation, RAGAS, and claim-level diagnostic numbers published in this section were produced with `gemma4:cloud` for generation and judging, `bge-m3` embeddings, and RAGAS `0.4.3`. They come from the committed artifacts under `data/evaluation/financial-v3/`, `data/evaluation/labour-v3/`, and `data/evaluation/personal-affairs-v3/`: retrieval and internal generation from `experiment-results.json`, RAGAS metrics from `ragas-results.json`, and claim-level diagnostics from `ragas-faithfulness-diagnostics.json`. The published Labour rows come from `data/evaluation/labour-v3/`, not `data/evaluation/labour-law-v3/`. The code now defaults generation/export to the local `gemma4` model, so a run without an explicit model override uses the local model and is not expected to reproduce these exact numbers; the Python RAGAS evaluator still defaults to `RAGAS_LLM_MODEL=gemma4:cloud` unless overridden. Retrieval-only metrics do not depend on the generation model.
-
-### 5.1 Method (law-agnostic, production-identical)
-
-- Same RAG code, embeddings, chunking, and prompts evaluated against all three laws without change.
-- Gold: corrected overlays `labour-law-gold-corrections.ts`, `financial-law-gold-corrections.ts`, `personal-affairs-law-gold-corrections.ts` (drafts untouched).
-- Internal benchmark (`packages/evaluation/src/benchmarks/law-generation-benchmark.test.ts`): DB pgvector `topK=10` → retrieval metrics (`Recall@1/3/5/10`, `Precision@5/10`, `HitRate`, `MRR`, `nDCG@5/10`) → Ollama generation → internal LLM judging (`correctness`, `faithfulness`, `citationCorrectness`) → pass rate at `0.70`.
-- RAGAS (Python `ragas==0.4.3`, `packages/evaluation/src/ragas/export.ts` + `evaluation/ragas/run.py`): corrected gold, `RAG topK=10`, candidate `topK=40`, metadata-rich context; metrics `Faithfulness`, `AnswerRelevancy`, `ContextPrecisionWithoutReference`, `ContextRelevance`; claim-level diagnostic mirrors RAGAS 0.4.3 statement/verdict NLI at threshold `0.60`. Export generation defaults to local `gemma4` (`RAGAS_GENERATION_MODEL`); the Python RAGAS LLM defaults to `RAGAS_LLM_MODEL=gemma4:cloud` unless overridden. `RAGAS_EMBEDDING_MODEL=bge-m3`.
-- Personal-Affairs scoping: each item scoped to its source `lawDocumentId` from gold chunk IDs (one `lawDocumentId`/request contract); multi-document items fail explicitly rather than leaking across the corpus.
-- Summary: `R@10 1.0000 / 0.9923 / 1.0000`, `MRR 0.8928 / 0.9044 / 0.9333`, `citationCorrectness 1.0` all laws, `passRate 0.9538 / 1.0000 / 1.0000`, `RAGAS Faithfulness 0.9821 / 0.9765 / 0.9833`.
-
-### 5.2 Financial Law — 65 queries (`db-vector`)
-
-Retrieval:
-
-| system    | queries | R@1    | R@3    | R@5    | R@10   | P@5    | P@10   | MRR    | nDCG@5 | nDCG@10 |
-| --------- | ------- | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------- |
-| db-vector | 65      | 0.8231 | 0.9692 | 0.9846 | 1.0000 | 0.2000 | 0.1015 | 0.8928 | 0.9140 | 0.9195  |
-
-Internal generation:
-
-| queries | correctness | faithfulness | citationCorrectness | passRate |
-| ------- | ----------- | ------------ | ------------------- | -------- |
-| 65      | 0.9785      | 0.9846       | 1.0000              | 0.9538   |
-
-Pass rate is 62 of 65 queries.
-
-RAGAS:
-
-| queries | Faithfulness | Answer Relevancy | Context Precision | Context Relevance |
-| ------- | ------------ | ---------------- | ----------------- | ----------------- |
-| 65      | 0.9821       | 0.8713           | 0.7959            | 0.9808            |
-
-Claim-level diagnostic: Faithfulness `0.9897`, low-faithfulness `1`, threshold `0.60`.
-
-### 5.3 Labour Law — 65 queries (`db-vector`)
-
-Retrieval:
-
-| system    | queries | R@1    | R@3    | R@5    | R@10   | P@5    | P@10   | MRR    | nDCG@5 | nDCG@10 |
-| --------- | ------- | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------- |
-| db-vector | 65      | 0.8308 | 0.9615 | 0.9923 | 0.9923 | 0.2000 | 0.1000 | 0.9044 | 0.9249 | 0.9249  |
-
-Internal generation:
-
-| queries | correctness | faithfulness | citationCorrectness | passRate |
-| ------- | ----------- | ------------ | ------------------- | -------- |
-| 65      | 1.0000      | 1.0000       | 1.0000              | 1.0000   |
-
-RAGAS:
-
-| queries | Faithfulness | Answer Relevancy | Context Precision | Context Relevance |
-| ------- | ------------ | ---------------- | ----------------- | ----------------- |
-| 65      | 0.9765       | 0.8588           | 0.8531            | 0.9654            |
-
-Claim-level diagnostic: Faithfulness `0.9867`, low `0`, threshold `0.60`.
-
-### 5.4 Personal-Affairs Law — 70 queries (`db-vector`)
-
-Retrieval:
-
-| system    | queries | R@1    | R@3    | R@5    | R@10   | P@5    | P@10   | MRR    | nDCG@5 | nDCG@10 |
-| --------- | ------- | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------ | ------- |
-| db-vector | 70      | 0.8714 | 1.0000 | 1.0000 | 1.0000 | 0.2114 | 0.1130 | 0.9333 | 0.9516 | 0.9516  |
-
-Internal generation:
-
-| queries | correctness | faithfulness | citationCorrectness | passRate |
-| ------- | ----------- | ------------ | ------------------- | -------- |
-| 70      | 0.9957      | 0.9986       | 1.0000              | 1.0000   |
-
-RAGAS:
-
-| queries | Faithfulness | Answer Relevancy | Context Precision | Context Relevance |
-| ------- | ------------ | ---------------- | ----------------- | ----------------- |
-| 70      | 0.9833       | 0.8140           | 0.8954            | 1.0000            |
-
-Claim-level diagnostic: Faithfulness `0.9833`, low `1`, threshold `0.60`.
-
-**Reading the results:** retrieval + grounding are strong (near-perfect `R@10`, perfect citation correctness, and pass rates of `0.9538 / 1.0000 / 1.0000` for Financial / Labour / Personal Affairs); `Answer Relevancy` is the lowest RAGAS axis — future work on directness/completeness/context sizing. Artifacts: `data/evaluation/<law>-v3/{ragas-dataset,ragas-results,ragas-faithfulness-diagnostics,experiment-results}.json`.
-
----
-
-## 6. Repository Map & Tech Stack
-
-| Layer                 | Stack                                        | Purpose                                                |
-| --------------------- | -------------------------------------------- | ------------------------------------------------------ |
-| `apps/web`            | Next.js 16.3.2, React 19, Tailwind 4         | Chat UI, `/api/*` RAG routes, admin, auth, suggestions |
-| `packages/core`       | TypeScript, zod                              | Canonical `LawDocument`/`LawChunk` types + schemas     |
-| `packages/db`         | Prisma 7, `pgvector:0.8.0-pg16`, Postgres 16 | Persistence, vector/BM25/hybrid SQL, seed/restore      |
-| `packages/ingestion`  | `pdfjs-dist`, Ollama `/api/embed`            | PDF parse → canonicalize → embed → `reindex-db`        |
-| `packages/rag`        | `DbRagRetriever` + `RagService` + factory    | Retrieve → rerank → generate orchestration             |
-| `packages/generation` | Ollama `chat`, `gemma4`                      | Arabic legal prompt, `[1]/[2]` citations, sanitize     |
-| `packages/evaluation` | vitest benchmarks, Python RAGAS              | Retrieval metrics, LLM-judge, gold datasets            |
-
----
-
-## 7. Limitations & Future Work
-
-- 200 questions total are too few for generalization; need 100s–1000s including multi-article, amendment, and adversarial queries + human relevance judging.
-- Revisit BM25 with Arabic normalization/stemming/identifier handling; compare multiple embedding models.
-- Production hardening still open: rate-limiting, monitoring, secret rotation, law versioning/re-index automation, Gazette sync.
-- Before → after: manual keyword navigation → grounded Arabic QA with citations, versioned corpus, auditable HITL updates.
+Experimental prototype, not legal advice. Answers are grounded in the ingested corpus and cite the article they came from; verify against the governing text before relying on one.
