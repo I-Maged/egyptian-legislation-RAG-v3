@@ -7,6 +7,8 @@ import {
   type WorstRun,
 } from "@egyptian-law/db";
 
+import { requireAdmin } from "@/lib/auth/require-admin";
+
 import { formatGuardedRate } from "./format";
 import { ADMIN_RANGES, adminRangeSince, parseAdminRange } from "./range";
 import { shouldShowWorstRuns } from "./worst-runs";
@@ -43,6 +45,8 @@ export default async function AdminPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
+  await requireAdmin();
+
   const { range: rangeParam } = await searchParams;
   const range = parseAdminRange(rangeParam);
   const since = adminRangeSince(range);

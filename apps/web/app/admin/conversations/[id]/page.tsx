@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getConversationForAdmin } from "@egyptian-law/db";
 
+import { requireAdmin } from "@/lib/auth/require-admin";
+
 // Render per request against the live database (none at build time).
 export const dynamic = "force-dynamic";
 
@@ -26,6 +28,8 @@ export default async function AdminConversationPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requireAdmin();
+
   const { id } = await params;
   const conversation = await getConversationForAdmin(id);
 
