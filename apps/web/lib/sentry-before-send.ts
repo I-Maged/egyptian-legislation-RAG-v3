@@ -10,9 +10,13 @@ import type {
 // readable for debugging. So only long Arabic runs are redacted, and every
 // exception message is capped. This keeps short Arabic app errors intact while
 // preventing a whole question from travelling to Sentry.
+//
+// Tagged provider/internal failures opt into full prose normalization because a
+// short provider rejection can still echo the user's input in any language.
 const MAX_ARABIC_RUN_LENGTH = 120;
 const MAX_EXCEPTION_MESSAGE_LENGTH = 300;
 const REDACTED = "[redacted]";
+const NORMALIZED = "[normalized]";
 
 const ARABIC_SCRIPT = "\\u0600-\\u06FF\\u0750-\\u077F\\u08A0-\\u08FF\\uFB50-\\uFDFF\\uFE70-\\uFEFF";
 // Include whitespace and common punctuation inside a run so an Arabic question
@@ -231,6 +235,7 @@ function sanitizeException(exception: NonNullable<NonNullable<ErrorEvent["except
  * stack frames are kept so an error is still actionable.
  */
 export function beforeSend(event: ErrorEvent): ErrorEvent {
+  const normalizeProse = event.tags?.["privacy.normalized"] === "1";
   const request = event.request;
   const method = typeof request?.method === "string" ? sanitizeText(request.method) : undefined;
   const path = typeof request?.url === "string" ? toPathname(request.url) : undefined;
@@ -271,12 +276,14 @@ export function beforeSend(event: ErrorEvent): ErrorEvent {
   }
 
   if (typeof event.message === "string") {
-    event.message = sanitizeText(event.message);
+    event.message = normalizeProse ? NORMALIZED : sanitizeText(event.message);
   }
 
   if (event.logentry) {
     if (typeof event.logentry.message === "string") {
-      event.logentry.message = sanitizeText(event.logentry.message);
+      event.logentry.message = normalizeProse
+        ? NORMALIZED
+        : sanitizeText(event.logentry.message);
     }
 
     delete event.logentry.params;
@@ -285,6 +292,10 @@ export function beforeSend(event: ErrorEvent): ErrorEvent {
   if (event.exception?.values) {
     for (const exception of event.exception.values) {
       sanitizeException(exception);
+
+      if (normalizeProse) {
+        exception.value = NORMALIZED;
+      }
     }
   }
 

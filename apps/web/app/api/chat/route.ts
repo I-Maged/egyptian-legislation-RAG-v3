@@ -194,7 +194,12 @@ export async function POST(request: Request) {
 
       if (modelError.status >= 500) {
         Sentry.captureException(error, {
-          tags: { route: "/api/chat" },
+          tags: {
+            route: "/api/chat",
+            "chat.failure": "provider",
+            "privacy.normalized": "1",
+            "provider.status": String(modelError.status),
+          },
         });
       }
 
@@ -215,7 +220,13 @@ export async function POST(request: Request) {
 
     console.error("/api/chat failed", error);
 
-    Sentry.captureException(error, { tags: { route: "/api/chat" } });
+    Sentry.captureException(error, {
+      tags: {
+        route: "/api/chat",
+        "chat.failure": "internal",
+        "privacy.normalized": "1",
+      },
+    });
 
     return NextResponse.json(
       { error: "حدث خطأ أثناء معالجة السؤال." },

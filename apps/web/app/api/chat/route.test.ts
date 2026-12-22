@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as Sentry from "@sentry/nextjs";
+import type { ErrorEvent } from "@sentry/nextjs";
 
 import { POST } from "./route";
 
@@ -58,6 +59,7 @@ import {
   PROVIDER_BUSY_MESSAGE,
   SERVICE_UNAVAILABLE_MESSAGE,
 } from "@/lib/model-errors";
+import { beforeSend } from "@/lib/sentry-before-send";
 
 const mockedGetCurrentUser = vi.mocked(getCurrentUser);
 const mockedCreateConversation = vi.mocked(createConversation);
@@ -428,7 +430,12 @@ describe("POST /api/chat", () => {
     expect(JSON.stringify(body)).not.toContain(detail);
     expect(warnSpy).toHaveBeenCalled();
     expect(mockedCaptureException).toHaveBeenCalledWith(providerError, {
-      tags: { route: "/api/chat" },
+      tags: {
+        route: "/api/chat",
+        "chat.failure": "provider",
+        "privacy.normalized": "1",
+        "provider.status": "503",
+      },
     });
 
     warnSpy.mockRestore();
@@ -456,7 +463,12 @@ describe("POST /api/chat", () => {
     expect(JSON.stringify(body)).not.toContain(detail);
     expect(warnSpy).toHaveBeenCalled();
     expect(mockedCaptureException).toHaveBeenCalledWith(configError, {
-      tags: { route: "/api/chat" },
+      tags: {
+        route: "/api/chat",
+        "chat.failure": "provider",
+        "privacy.normalized": "1",
+        "provider.status": "503",
+      },
     });
 
     warnSpy.mockRestore();
@@ -481,8 +493,76 @@ describe("POST /api/chat", () => {
     expect(JSON.stringify(body)).not.toContain("ollama down");
     expect(errorSpy).toHaveBeenCalled();
     expect(mockedCaptureException).toHaveBeenCalledWith(failure, {
-      tags: { route: "/api/chat" },
+      tags: {
+        route: "/api/chat",
+        "chat.failure": "internal",
+        "privacy.normalized": "1",
+      },
     });
+
+    errorSpy.mockRestore();
+  });
+
+  it("normalizes a short provider error before it leaves through Sentry", async () => {
+    const shortArabic = "رمز الوصول غير صالح";
+    const mixedArabicEnglish = "فشل الطلب: provider echoed the query";
+    const failure = new Error(`${shortArabic} | ${mixedArabicEnglish}`);
+
+    mockedGetRagService.mockReturnValue({
+      answer: vi.fn().mockRejectedValue(failure),
+    } as never);
+
+    mockedCreateConversation.mockResolvedValue(conversation);
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await POST(makeRequest({ query: "سؤال" }));
+
+    expect(response.status).toBe(500);
+
+    const capture = mockedCaptureException.mock.calls[0]!;
+
+    expect(capture[0]).toBe(failure);
+
+    const frames = [
+      {
+        filename: "apps/web/app/api/chat/route.ts",
+        function: "POST",
+        lineno: 120,
+        colno: 9,
+        in_app: true,
+      },
+    ];
+    const captureContext = capture[1] as
+      | { tags?: ErrorEvent["tags"] }
+      | undefined;
+    const event: ErrorEvent = {
+      type: undefined,
+      message: failure.message,
+      exception: {
+        values: [
+          {
+            type: failure.name,
+            value: failure.message,
+            mechanism: { type: "generic", handled: true },
+            stacktrace: { frames },
+          },
+        ],
+      },
+      tags: captureContext?.tags ?? {},
+    };
+
+    const serialized = JSON.stringify(beforeSend(event));
+
+    expect(serialized).not.toContain(shortArabic);
+    expect(serialized).not.toContain(mixedArabicEnglish);
+    expect(serialized).toContain("[normalized]");
+    expect(event.exception?.values?.[0]?.type).toBe("Error");
+    expect(event.exception?.values?.[0]?.mechanism).toEqual({
+      type: "generic",
+      handled: true,
+    });
+    expect(event.exception?.values?.[0]?.stacktrace?.frames).toEqual(frames);
 
     errorSpy.mockRestore();
   });
