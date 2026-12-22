@@ -1131,6 +1131,16 @@ button {
   margin-top: 16px;
 }
 
+.data-table th,
+.data-table td {
+  padding: 8px 12px;
+  vertical-align: top;
+}
+
+.data-table th {
+  white-space: nowrap;
+}
+
 .data-table--laws {
   margin-top: 24px;
 }
@@ -1387,10 +1397,7 @@ button {
   }
 
   .data-table td {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
+    display: block;
     padding: 6px 0;
     border: 0;
     text-align: start;
@@ -1400,7 +1407,8 @@ button {
 
   .data-table td::before {
     content: attr(data-label);
-    flex: 0 0 auto;
+    display: block;
+    margin-bottom: 2px;
     font-weight: 700;
     color: #6b7280;
   }

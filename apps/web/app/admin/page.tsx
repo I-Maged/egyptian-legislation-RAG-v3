@@ -9,6 +9,7 @@ import {
 
 import { formatGuardedRate } from "./format";
 import { ADMIN_RANGES, adminRangeSince, parseAdminRange } from "./range";
+import { shouldShowWorstRuns } from "./worst-runs";
 
 // Always render on the server per request: the stats must reflect the live
 // database, and there is no database available at `next build` time
@@ -89,20 +90,6 @@ export default async function AdminPage({
           </Link>
         ))}
       </nav>
-
-      <h2>Worst runs</h2>
-
-      <h3>Slowest by total time</h3>
-      <WorstRunsTable
-        runs={ragPerformance.slowestRuns}
-        emptyMessage="No timed runs in this window."
-      />
-
-      <h3>Most degraded by dropped citations</h3>
-      <WorstRunsTable
-        runs={ragPerformance.mostDegradedRuns}
-        emptyMessage="No degraded runs in this window."
-      />
 
       <h2>Corpus</h2>
 
@@ -266,6 +253,30 @@ export default async function AdminPage({
             </table>
           </div>
         </>
+      )}
+
+      <h2>Worst runs</h2>
+
+      {shouldShowWorstRuns(ragPerformance.totalRuns) ? (
+        <>
+          <h3>Slowest by total time</h3>
+          <WorstRunsTable
+            runs={ragPerformance.slowestRuns}
+            emptyMessage="No timed runs in this window."
+          />
+
+          <h3>Most degraded by dropped citations</h3>
+          <WorstRunsTable
+            runs={ragPerformance.mostDegradedRuns}
+            emptyMessage="No degraded runs in this window."
+          />
+        </>
+      ) : (
+        <p>
+          Not enough runs in this window to rank yet.{" "}
+          {ragPerformance.totalRuns}{" "}
+          {ragPerformance.totalRuns === 1 ? "run" : "runs"} in this window.
+        </p>
       )}
 
       <h2>Usage</h2>
