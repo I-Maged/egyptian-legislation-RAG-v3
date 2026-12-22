@@ -23,7 +23,8 @@ export type RateLimitScope =
   | "signIn"
   | "signInIp"
   | "chatUser"
-  | "chatIp";
+  | "chatIp"
+  | "conversationRead";
 
 export const RATE_LIMITS: Record<
   RateLimitScope,
@@ -38,7 +39,16 @@ export const RATE_LIMITS: Record<
   signInIp: { limit: 50, windowMs: 60 * 60_000 },
   chatUser: { limit: 20, windowMs: 60 * 60_000 },
   chatIp: { limit: 5, windowMs: 60 * 60_000 },
+  // Page loads fetch a list and a detail (about two reads); recovery can burst
+  // a handful more. A 300/hour budget allows ~150 page-load pairs while still
+  // bounding automated conversation scraping.
+  conversationRead: { limit: 300, windowMs: 60 * 60_000 },
 };
+
+const USER_SCOPES: ReadonlySet<RateLimitScope> = new Set([
+  "chatUser",
+  "conversationRead",
+]);
 
 export type RateLimitResult =
   | { ok: true }
@@ -190,9 +200,9 @@ export async function enforceRateLimit(
 ): Promise<RateLimitResult> {
   let identity: string;
 
-  if (scope === "chatUser") {
+  if (USER_SCOPES.has(scope)) {
     if (!userId) {
-      throw new Error("chatUser requires a user id");
+      throw new Error(`${scope} requires a user id`);
     }
 
     identity = `user:${userId}`;

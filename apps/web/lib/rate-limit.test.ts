@@ -144,6 +144,31 @@ describe("enforceRateLimit", () => {
     expect(mockedConsume.mock.calls[0]![0]).toMatch(/^chatUser:[0-9a-f]{24}$/);
   });
 
+  it("uses a separate per-user bucket for conversation reads", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    expect(await enforceRateLimit("conversationRead", "user-1")).toEqual({
+      ok: true,
+    });
+    expect(mockedConsume.mock.calls[0]![0]).toMatch(
+      /^conversationRead:[0-9a-f]{24}$/,
+    );
+    expect(mockedConsume.mock.calls[0]![1]).toBe(
+      RATE_LIMITS.conversationRead.limit,
+    );
+    expect(mockedConsume.mock.calls[0]![2]).toBe(
+      RATE_LIMITS.conversationRead.windowMs,
+    );
+    expect(mockedConsume.mock.calls[0]![0]).not.toContain("user-1");
+  });
+
+  it("requires a user id for conversation reads", async () => {
+    await expect(enforceRateLimit("conversationRead")).rejects.toThrow(
+      "conversationRead requires a user id",
+    );
+    expect(mockedConsume).not.toHaveBeenCalled();
+  });
+
   it.each(["signUp", "signIn", "chatIp"] as const)(
     "fails closed for %s when production has no trusted IP",
     async (scope) => {

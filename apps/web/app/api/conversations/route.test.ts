@@ -9,12 +9,18 @@ vi.mock("@egyptian-law/db", () => ({
   listConversations: vi.fn(),
 }));
 
+vi.mock("@/lib/rate-limit", () => ({
+  enforceRateLimit: vi.fn(),
+}));
+
 import { getCurrentUser } from "@/lib/auth/session";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { listConversations } from "@egyptian-law/db";
 
 import { GET } from "./route";
 
 const mockedGetCurrentUser = vi.mocked(getCurrentUser);
+const mockedEnforceRateLimit = vi.mocked(enforceRateLimit);
 const mockedListConversations = vi.mocked(listConversations);
 
 const user = { id: "user-1", email: "u@example.com", name: null, role: "USER" as const };
@@ -22,6 +28,7 @@ const user = { id: "user-1", email: "u@example.com", name: null, role: "USER" as
 beforeEach(() => {
   vi.clearAllMocks();
   mockedGetCurrentUser.mockResolvedValue(user);
+  mockedEnforceRateLimit.mockResolvedValue({ ok: true });
 });
 
 describe("GET /api/conversations", () => {
@@ -31,6 +38,23 @@ describe("GET /api/conversations", () => {
     const response = await GET();
 
     expect(response.status).toBe(401);
+    expect(mockedListConversations).not.toHaveBeenCalled();
+  });
+
+  it("returns 429 when the per-user read budget is exhausted", async () => {
+    mockedEnforceRateLimit.mockResolvedValue({
+      ok: false,
+      error: "Too many requests — please wait a moment.",
+      status: 429,
+    });
+
+    const response = await GET();
+
+    expect(response.status).toBe(429);
+    expect(mockedEnforceRateLimit).toHaveBeenCalledWith(
+      "conversationRead",
+      "user-1",
+    );
     expect(mockedListConversations).not.toHaveBeenCalled();
   });
 
