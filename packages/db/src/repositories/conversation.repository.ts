@@ -70,6 +70,32 @@ export async function getConversationForUser(id: string, userId: string) {
   });
 }
 
+/**
+ * Admin-only read model. The caller (admin layout) must enforce ADMIN auth;
+ * this intentionally is not user-scoped and has no write counterpart.
+ */
+export async function getConversationForAdmin(id: string) {
+  return prisma.conversation.findUnique({
+    where: { id },
+    include: {
+      user: { select: { id: true, name: true, email: true } },
+      messages: {
+        orderBy: { createdAt: "asc" },
+        include: {
+          ragRun: {
+            include: {
+              citations: {
+                orderBy: { rank: "asc" },
+                include: { chunk: { include: { document: true } } },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
 /** Cheap ownership check for mutation routes — no messages or citations. */
 export async function getConversationOwnership(id: string, userId: string) {
   return prisma.conversation.findFirst({
