@@ -56,25 +56,6 @@ export async function createLawSuggestion(input: {
   });
 }
 
-export async function listLawSuggestions(
-  status?:
-    | "PENDING"
-    | "UNDER_REVIEW"
-    | "APPROVED"
-    | "REJECTED"
-    | "APPLIED"
-    | "FAILED",
-) {
-  const where = status ? { status } : {};
-  return prisma.lawSuggestion.findMany({
-    where,
-    orderBy: { createdAt: "desc" },
-    include: {
-      user: { select: { id: true, name: true, email: true } },
-    },
-  });
-}
-
 export async function listUserLawSuggestions(userId: string) {
   return prisma.lawSuggestion.findMany({
     where: { userId },
@@ -82,10 +63,9 @@ export async function listUserLawSuggestions(userId: string) {
   });
 }
 
-export async function getLawSuggestion(id: string) {
-  return prisma.lawSuggestion.findUnique({
-    where: { id },
-    include: { user: { select: { id: true, name: true, email: true } } },
+export async function getLawSuggestionForUser(id: string, userId: string) {
+  return prisma.lawSuggestion.findFirst({
+    where: { id, userId },
   });
 }
 

@@ -4,9 +4,9 @@ import { redirect } from "next/navigation";
 import {
   createLawSuggestion,
   getLawDocument,
-  getLawSuggestion,
+  getLawSuggestionForAdmin,
   listLawDocuments,
-  listLawSuggestions,
+  listLawSuggestionsForAdmin,
   listUserLawSuggestions,
   applyArticleChange,
   markLawSuggestionFailed,
@@ -77,7 +77,7 @@ export async function submitArticleSuggestion(
 
 export async function approveArticleSuggestion(suggestionId: string) {
   const admin = await requireAdmin();
-  const suggestion = await getLawSuggestion(suggestionId);
+  const suggestion = await getLawSuggestionForAdmin(suggestionId);
   if (!suggestion) throw new Error("Suggestion not found.");
   if (suggestion.status !== "PENDING" && suggestion.status !== "UNDER_REVIEW") throw new Error("Suggestion is no longer pending.");
   if (suggestion.type !== "EDIT_ARTICLE" && suggestion.type !== "ADD_ARTICLE") throw new Error("Only article suggestions are supported.");
@@ -154,5 +154,5 @@ export async function getSuggestionPageData() {
 
 export async function getAdminSuggestionPageData() {
   await requireAdmin();
-  return listLawSuggestions("PENDING");
+  return listLawSuggestionsForAdmin("PENDING");
 }

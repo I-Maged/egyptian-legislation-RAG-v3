@@ -58,6 +58,8 @@ export * from "./repositories/admin-stats.repository";
 
 export * from "./repositories/hitl.repository";
 
+export * from "./repositories/hitl-admin.repository";
+
 export * from "./repositories/user.repository";
 
 export * from "./repositories/session.repository";
