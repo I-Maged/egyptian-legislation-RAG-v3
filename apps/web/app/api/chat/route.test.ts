@@ -56,6 +56,10 @@ import {
 import { getRagService } from "@egyptian-law/rag";
 
 import {
+  CHAT_QUERY_TOO_LONG_MESSAGE,
+  MAX_CHAT_QUERY_LENGTH,
+} from "@/lib/chat-limits";
+import {
   PROVIDER_BUSY_MESSAGE,
   SERVICE_UNAVAILABLE_MESSAGE,
 } from "@/lib/model-errors";
@@ -169,6 +173,54 @@ describe("POST /api/chat", () => {
 
     expect(response.status).toBe(400);
     expect(mockedGetRagService).not.toHaveBeenCalled();
+    expect(mockedCreateConversation).not.toHaveBeenCalled();
+    expect(mockedAppendMessage).not.toHaveBeenCalled();
+    expect(mockedCaptureException).not.toHaveBeenCalled();
+  });
+
+  it("accepts a query exactly at the character limit", async () => {
+    mockedGetCurrentUser.mockResolvedValue(null);
+    const answer = mockAnswer();
+    const query = "س".repeat(MAX_CHAT_QUERY_LENGTH);
+
+    const response = await POST(makeRequest({ query }));
+
+    expect(response.status).toBe(200);
+    expect(answer).toHaveBeenCalledWith({ query });
+    expect(mockedCaptureException).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for a guest query over the character limit without calling RAG", async () => {
+    mockedGetCurrentUser.mockResolvedValue(null);
+    const answer = mockAnswer();
+    const query = "س".repeat(MAX_CHAT_QUERY_LENGTH + 1);
+
+    const response = await POST(makeRequest({ query }));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: CHAT_QUERY_TOO_LONG_MESSAGE,
+    });
+    expect(answer).not.toHaveBeenCalled();
+    expect(mockedGetRagService).not.toHaveBeenCalled();
+    expect(mockedCreateConversation).not.toHaveBeenCalled();
+    expect(mockedAppendMessage).not.toHaveBeenCalled();
+    expect(mockedCaptureException).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for a signed-in query over the character limit before writing", async () => {
+    const answer = mockAnswer();
+    const query = "س".repeat(MAX_CHAT_QUERY_LENGTH + 1);
+
+    const response = await POST(makeRequest({ query }));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: CHAT_QUERY_TOO_LONG_MESSAGE,
+    });
+    expect(answer).not.toHaveBeenCalled();
+    expect(mockedGetRagService).not.toHaveBeenCalled();
+    expect(mockedGetConversationOwnership).not.toHaveBeenCalled();
     expect(mockedCreateConversation).not.toHaveBeenCalled();
     expect(mockedAppendMessage).not.toHaveBeenCalled();
     expect(mockedCaptureException).not.toHaveBeenCalled();

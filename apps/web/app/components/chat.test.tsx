@@ -17,6 +17,11 @@ import {
   sendChatMessage,
 } from "@/lib/api";
 import type { SessionUser } from "@/lib/auth/types";
+import {
+  CHAT_QUERY_COUNTER_THRESHOLD,
+  CHAT_QUERY_TOO_LONG_MESSAGE,
+  MAX_CHAT_QUERY_LENGTH,
+} from "@/lib/chat-limits";
 
 import Chat from "./chat";
 import NavbarDefault, { NavbarProvider } from "./navbar";
@@ -1069,5 +1074,81 @@ describe("First impression", () => {
     expect(disclaimer).toHaveTextContent(
       "الأسئلة تُرسَل إلى نموذج ذكاء اصطناعي مجاني وقد يراجعها بشر، فلا تكتب بيانات شخصية.",
     );
+  });
+});
+
+describe("Chat query length limit", () => {
+  beforeEach(() => {
+    mockedSendChatMessage.mockReset();
+    mockedFetchConversation.mockReset();
+    mockedFetchConversations.mockReset().mockResolvedValue([]);
+  });
+
+  it("shows the counter from 80% and warns instead of truncating above the limit", () => {
+    render(<Chat />);
+
+    const textarea = screen.getByLabelText("السؤال القانوني");
+    const submit = screen.getByRole("button", { name: "إرسال" });
+
+    expect(textarea).not.toHaveAttribute("maxlength");
+    expect(textarea).not.toHaveAttribute("aria-describedby");
+    expect(document.getElementById("chat-query-counter")).toBeNull();
+
+    fireEvent.change(textarea, {
+      target: { value: "س".repeat(CHAT_QUERY_COUNTER_THRESHOLD - 1) },
+    });
+
+    expect(document.getElementById("chat-query-counter")).toBeNull();
+    expect(textarea).not.toHaveAttribute("aria-describedby");
+    expect(submit).not.toBeDisabled();
+
+    fireEvent.change(textarea, {
+      target: { value: "س".repeat(CHAT_QUERY_COUNTER_THRESHOLD) },
+    });
+
+    const counter = document.getElementById("chat-query-counter");
+
+    expect(counter).toHaveTextContent(
+      `${CHAT_QUERY_COUNTER_THRESHOLD} / ${MAX_CHAT_QUERY_LENGTH}`,
+    );
+    expect(counter).not.toHaveClass("composer-counter--warning");
+    expect(textarea).toHaveAttribute("aria-describedby", "chat-query-counter");
+    expect(textarea).not.toHaveAttribute("aria-invalid", "true");
+
+    fireEvent.change(textarea, {
+      target: { value: "س".repeat(MAX_CHAT_QUERY_LENGTH) },
+    });
+
+    expect(counter).toHaveTextContent(
+      `${MAX_CHAT_QUERY_LENGTH} / ${MAX_CHAT_QUERY_LENGTH}`,
+    );
+    expect(counter).not.toHaveClass("composer-counter--warning");
+    expect(submit).not.toBeDisabled();
+
+    fireEvent.change(textarea, {
+      target: { value: "س".repeat(MAX_CHAT_QUERY_LENGTH + 1) },
+    });
+
+    expect(counter).toHaveTextContent(
+      `${MAX_CHAT_QUERY_LENGTH + 1} / ${MAX_CHAT_QUERY_LENGTH}`,
+    );
+    expect(counter).toHaveTextContent(CHAT_QUERY_TOO_LONG_MESSAGE);
+    expect(counter).toHaveClass("composer-counter--warning");
+    expect(textarea).toHaveAttribute("aria-describedby", "chat-query-counter");
+    expect(textarea).toHaveAttribute("aria-invalid", "true");
+    expect(submit).toBeDisabled();
+  });
+
+  it("does not submit an over-limit query via Enter", () => {
+    render(<Chat />);
+
+    const textarea = screen.getByLabelText("السؤال القانوني");
+
+    fireEvent.change(textarea, {
+      target: { value: "س".repeat(MAX_CHAT_QUERY_LENGTH + 1) },
+    });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    expect(mockedSendChatMessage).not.toHaveBeenCalled();
   });
 });

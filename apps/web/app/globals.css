@@ -596,6 +596,21 @@ button {
   cursor: default;
 }
 
+.composer-counter {
+  max-width: 760px;
+  margin: 6px auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 10px;
+  color: #6b7280;
+  font-size: 11px;
+}
+
+.composer-counter--warning {
+  color: #b91c1c;
+}
+
 .disclaimer {
   max-width: 760px;
   margin: 7px auto 0;
