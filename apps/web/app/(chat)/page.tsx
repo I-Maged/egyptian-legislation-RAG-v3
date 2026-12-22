@@ -1,6 +1,8 @@
 import { getCorpusAnalytics } from "@egyptian-law/db";
 import { corpusFacts } from "@egyptian-law/evaluation";
 
+import { getCurrentUser } from "@/lib/auth/session";
+
 import Chat from "../components/chat";
 
 // The headline numbers come from the live database, so the home page must not
@@ -8,6 +10,7 @@ import Chat from "../components/chat";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
+  const user = await getCurrentUser();
   let analytics: Awaited<ReturnType<typeof getCorpusAnalytics>> | undefined;
 
   try {
@@ -19,6 +22,7 @@ export default async function HomePage() {
 
   return (
     <Chat
+      key={user?.id ?? "guest"}
       corpusFacts={
         analytics
           ? {
