@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as Sentry from "@sentry/nextjs";
+
 import { POST } from "./route";
+
+vi.mock("@sentry/nextjs", () => ({
+  captureException: vi.fn(),
+}));
 
 vi.mock("@/lib/auth/session", () => ({
   getCurrentUser: vi.fn(),
@@ -60,6 +66,7 @@ const mockedGetConversationOwnership = vi.mocked(getConversationOwnership);
 const mockedAppendMessage = vi.mocked(appendMessage);
 const mockedGetRagService = vi.mocked(getRagService);
 const mockedEnforceRateLimit = vi.mocked(enforceRateLimit);
+const mockedCaptureException = vi.mocked(Sentry.captureException);
 
 const user = { id: "user-1", email: "u@example.com", name: null, role: "USER" as const };
 
@@ -77,6 +84,14 @@ function makeRequest(body: unknown) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+  });
+}
+
+function makeRawRequest(body: string) {
+  return new Request("http://localhost/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
   });
 }
 
@@ -154,6 +169,20 @@ describe("POST /api/chat", () => {
     expect(mockedGetRagService).not.toHaveBeenCalled();
     expect(mockedCreateConversation).not.toHaveBeenCalled();
     expect(mockedAppendMessage).not.toHaveBeenCalled();
+    expect(mockedCaptureException).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for malformed JSON without reporting it", async () => {
+    mockedGetCurrentUser.mockResolvedValue(null);
+
+    const response = await POST(makeRawRequest("{not valid json"));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "طلب غير صالح." });
+    expect(mockedCreateConversation).not.toHaveBeenCalled();
+    expect(mockedAppendMessage).not.toHaveBeenCalled();
+    expect(mockedGetRagService).not.toHaveBeenCalled();
+    expect(mockedCaptureException).not.toHaveBeenCalled();
   });
 
   it("returns a bare 429 before any write or generation when over the limit", async () => {
@@ -327,6 +356,7 @@ describe("POST /api/chat", () => {
       expect.objectContaining({ userId: "user-1" }),
     );
     expect(mockedGetRagService).not.toHaveBeenCalled();
+    expect(mockedCaptureException).not.toHaveBeenCalled();
   });
 
   it("returns 429 with the busy message when the provider is rate limited for a signed-in caller", async () => {
@@ -346,6 +376,7 @@ describe("POST /api/chat", () => {
     expect(response.headers.get("Retry-After")).toBe("5");
     expect(await response.json()).toEqual({ error: PROVIDER_BUSY_MESSAGE });
     expect(warnSpy).toHaveBeenCalled();
+    expect(mockedCaptureException).not.toHaveBeenCalled();
 
     warnSpy.mockRestore();
   });
@@ -368,19 +399,19 @@ describe("POST /api/chat", () => {
     expect(await response.json()).toEqual({ error: PROVIDER_BUSY_MESSAGE });
     expect(mockedCreateConversation).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalled();
+    expect(mockedCaptureException).not.toHaveBeenCalled();
 
     warnSpy.mockRestore();
   });
 
   it("returns 503 with the unavailable message for a non-429 provider failure", async () => {
     const detail = "Cloudflare embedding request failed (403).";
+    const providerError = new ProviderRequestError("cloudflare", detail, {
+      status: 403,
+    });
 
     mockedGetRagService.mockReturnValue({
-      answer: vi
-        .fn()
-        .mockRejectedValue(
-          new ProviderRequestError("cloudflare", detail, { status: 403 }),
-        ),
+      answer: vi.fn().mockRejectedValue(providerError),
     } as never);
 
     mockedCreateConversation.mockResolvedValue(conversation);
@@ -396,6 +427,9 @@ describe("POST /api/chat", () => {
     expect(JSON.stringify(body)).not.toContain("403");
     expect(JSON.stringify(body)).not.toContain(detail);
     expect(warnSpy).toHaveBeenCalled();
+    expect(mockedCaptureException).toHaveBeenCalledWith(providerError, {
+      tags: { route: "/api/chat" },
+    });
 
     warnSpy.mockRestore();
   });
@@ -403,9 +437,10 @@ describe("POST /api/chat", () => {
   it("returns 503 with the unavailable message and hides config details", async () => {
     const detail =
       "GENERATION_MODEL: must be set when GENERATION_PROVIDER=gemini.";
+    const configError = new ModelConfigError([detail]);
 
     mockedGetRagService.mockReturnValue({
-      answer: vi.fn().mockRejectedValue(new ModelConfigError([detail])),
+      answer: vi.fn().mockRejectedValue(configError),
     } as never);
 
     mockedCreateConversation.mockResolvedValue(conversation);
@@ -420,20 +455,36 @@ describe("POST /api/chat", () => {
     expect(JSON.stringify(body)).not.toContain("GENERATION_MODEL");
     expect(JSON.stringify(body)).not.toContain(detail);
     expect(warnSpy).toHaveBeenCalled();
+    expect(mockedCaptureException).toHaveBeenCalledWith(configError, {
+      tags: { route: "/api/chat" },
+    });
 
     warnSpy.mockRestore();
   });
 
-  it("returns 500 when the RAG service fails", async () => {
+  it("returns 500 with the generic message and reports when the RAG service fails", async () => {
+    const failure = new Error("ollama down");
+
     mockedGetRagService.mockReturnValue({
-      answer: vi.fn().mockRejectedValue(new Error("ollama down")),
+      answer: vi.fn().mockRejectedValue(failure),
     } as never);
 
     mockedCreateConversation.mockResolvedValue(conversation);
 
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
     const response = await POST(makeRequest({ query: "سؤال" }));
+    const body = await response.json();
 
     expect(response.status).toBe(500);
+    expect(body).toEqual({ error: "حدث خطأ أثناء معالجة السؤال." });
+    expect(JSON.stringify(body)).not.toContain("ollama down");
+    expect(errorSpy).toHaveBeenCalled();
+    expect(mockedCaptureException).toHaveBeenCalledWith(failure, {
+      tags: { route: "/api/chat" },
+    });
+
+    errorSpy.mockRestore();
   });
 
   it("stores the answer's [n] index as the citation rank", async () => {

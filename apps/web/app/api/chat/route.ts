@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import * as Sentry from "@sentry/nextjs";
+
 import type { RagResponse } from "@egyptian-law/rag";
 
 import { getRagService } from "@egyptian-law/rag";
@@ -66,7 +68,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = (await request.json()) as ChatBody;
+    let body: ChatBody;
+
+    try {
+      body = (await request.json()) as ChatBody;
+    } catch {
+      return NextResponse.json(
+        { error: "طلب غير صالح." },
+        { status: 400 },
+      );
+    }
 
     const query = typeof body.query === "string" ? body.query.trim() : "";
 
@@ -181,6 +192,12 @@ export async function POST(request: Request) {
     if (modelError) {
       console.warn("/api/chat model provider error", error);
 
+      if (modelError.status >= 500) {
+        Sentry.captureException(error, {
+          tags: { route: "/api/chat" },
+        });
+      }
+
       return NextResponse.json(
         { error: modelError.error },
         {
@@ -198,13 +215,10 @@ export async function POST(request: Request) {
 
     console.error("/api/chat failed", error);
 
+    Sentry.captureException(error, { tags: { route: "/api/chat" } });
+
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "حدث خطأ أثناء معالجة السؤال.",
-      },
+      { error: "حدث خطأ أثناء معالجة السؤال." },
       { status: 500 },
     );
   }
