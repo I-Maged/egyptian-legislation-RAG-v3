@@ -12,6 +12,9 @@ export interface SessionRecord {
   tokenHash: string;
   expiresAt: Date;
   lastUsedAt: Date;
+  user: {
+    role: "USER" | "ADMIN";
+  };
 }
 
 const select = {
@@ -20,6 +23,7 @@ const select = {
   tokenHash: true,
   expiresAt: true,
   lastUsedAt: true,
+  user: { select: { role: true } },
 } as const;
 
 export async function createSession(

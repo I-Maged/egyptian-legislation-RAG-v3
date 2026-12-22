@@ -84,7 +84,11 @@ export async function getSessionPayload() {
 
   await touchSession(session.id);
 
-  return payload;
+  return {
+    userId: session.userId,
+    role: session.user.role,
+    exp: payload.exp,
+  };
 }
 
 export async function getCurrentUser(): Promise<SessionUser | null> {
