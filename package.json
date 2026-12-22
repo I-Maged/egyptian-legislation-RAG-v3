@@ -13,7 +13,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "pretypecheck": "npm run prisma:generate --workspace @egyptian-law/db",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit --incremental false",
     "recover": "npm run build && node dist/index.js",
     "test": "vitest",
     "test:db": "vitest run packages/db/src/connection.test.ts packages/db/src/repositories/bm25.repository.test.ts packages/db/src/repositories/vector.repository.test.ts packages/db/src/repositories/hybrid.repository.test.ts packages/db/src/repositories/conversation.repository.test.ts packages/db/src/repositories/rate-limit.repository.test.ts packages/db/src/repositories/admin-stats.repository.db.test.ts packages/ingestion/src/commands/reindex-db.db.test.ts",

@@ -85,13 +85,13 @@ Local generation runs on CPU and is slow, which is why the deployed version exis
 ## Tests and CI
 
 ```sh
-npm run typecheck            # regenerates the Prisma client, then tsc
+npm run typecheck            # regenerates the Prisma client, then type-checks the root and web tsconfigs
 CI=1 npm test                # unit suite; model-gated suites skip themselves
 npm run test:db              # database suites: real pgvector, no model
 npm run build --workspace web
 ```
 
-The GitHub Actions `check` job runs on every push: install from the lockfile, generate the Prisma client, migrate a `pgvector/pgvector:0.8.0-pg16` service from empty, load the corpus into it, typecheck, run the suite, and build the web app with a placeholder `DATABASE_URL`. The build step is not decoration: it is the only thing that type-checks the `.tsx` components, because the root `tsconfig.json` covers `**/*.ts` only.
+The GitHub Actions `check` job runs on every push: install from the lockfile, generate the Prisma client, migrate a `pgvector/pgvector:0.8.0-pg16` service from empty, load the corpus into it, typecheck, run the suite, and build the web app with a placeholder `DATABASE_URL`. The typecheck runs both the root `tsconfig.json` for the packages and `apps/web/tsconfig.json` for the web app, so `.tsx` components are checked using the same configuration as Next's build.
 
 Two more workflows run nightly and on demand. `integration.yml` repeats the from-empty-database path and runs the database suites that need no model, and is where the model-gated suites will go. `cleanup.yml` posts to `/api/cron/cleanup` with `CRON_SECRET` to delete expired sessions and rate-limit rows; the route fails closed when the secret is missing.
 
