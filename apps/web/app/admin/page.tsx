@@ -1,8 +1,14 @@
+import Link from "next/link";
 import {
   getAdminDashboardStats,
   getCorpusAnalytics,
   getFeedbackStats,
+  PERCENTILE_SAMPLE_LIMIT,
+  type WorstRun,
 } from "@egyptian-law/db";
+
+import { formatGuardedRate } from "./format";
+import { ADMIN_RANGES, adminRangeSince, parseAdminRange } from "./range";
 
 // Always render on the server per request: the stats must reflect the live
 // database, and there is no database available at `next build` time
@@ -13,10 +19,6 @@ function formatMs(value: number | null): string {
   if (value === null) return "-";
 
   return `${Math.round(value)} ms`;
-}
-
-function formatPercent(value: number | null): string {
-  return value === null ? "-" : `${value}%`;
 }
 
 function formatAvg(value: number | null): string {
@@ -31,21 +33,76 @@ function formatScore(value: number | null): string {
   return `${Math.round(value * 1000) / 1000}`;
 }
 
-export default async function AdminPage() {
+function formatDate(value: Date): string {
+  return new Date(value).toLocaleString();
+}
+
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const { range: rangeParam } = await searchParams;
+  const range = parseAdminRange(rangeParam);
+  const since = adminRangeSince(range);
+
   const [analytics, stats, feedbackTotals] = await Promise.all([
     getCorpusAnalytics(),
-    getAdminDashboardStats(),
-    getFeedbackStats(),
+    getAdminDashboardStats(since),
+    getFeedbackStats(since),
   ]);
 
   const { ragPerformance, usage, feedback, suggestions, retrievalQuality } =
     stats;
+
+  const retrievalRate = formatGuardedRate(
+    ragPerformance.retrievalTime.count,
+    ragPerformance.totalRuns,
+  );
+  const citationRate = formatGuardedRate(
+    retrievalQuality.runsWithCitations,
+    retrievalQuality.totalRuns,
+  );
+  const feedbackCoverage = formatGuardedRate(
+    feedbackTotals.total,
+    feedback.assistantMessageCount,
+  );
+  const positiveRate = formatGuardedRate(
+    feedbackTotals.positive,
+    feedbackTotals.total,
+  );
 
   return (
     <main dir="ltr" className="admin-main">
       <h1>Egyptian Law — Admin</h1>
 
       <p>Minimal HITL dashboard for corpus management.</p>
+
+      <nav className="range-nav" aria-label="Time window">
+        {ADMIN_RANGES.map((option) => (
+          <Link
+            key={option.value}
+            href={`/admin?range=${option.value}`}
+            aria-current={range === option.value ? "page" : undefined}
+          >
+            {option.label}
+          </Link>
+        ))}
+      </nav>
+
+      <h2>Worst runs</h2>
+
+      <h3>Slowest by total time</h3>
+      <WorstRunsTable
+        runs={ragPerformance.slowestRuns}
+        emptyMessage="No timed runs in this window."
+      />
+
+      <h3>Most degraded by dropped citations</h3>
+      <WorstRunsTable
+        runs={ragPerformance.mostDegradedRuns}
+        emptyMessage="No degraded runs in this window."
+      />
 
       <h2>Corpus</h2>
 
@@ -65,33 +122,40 @@ export default async function AdminPage() {
         <Stat label="RAG runs" value={ragPerformance.totalRuns} />
 
         <Stat
-          label="Avg retrieval time"
-          value={formatMs(ragPerformance.avgRetrievalTimeMs)}
+          label="Retrieval time"
+          value={`p50 ${formatMs(ragPerformance.retrievalTime.p50)}`}
+          detail={`p95 ${formatMs(ragPerformance.retrievalTime.p95)} · ${ragPerformance.retrievalTime.count} timed runs`}
         />
 
         <Stat
-          label="Timed runs"
-          value={ragPerformance.runsWithRetrievalTiming}
+          label="Generation time"
+          value={`p50 ${formatMs(ragPerformance.generationTime.p50)}`}
+          detail={`p95 ${formatMs(ragPerformance.generationTime.p95)} · ${ragPerformance.generationTime.count} timed runs`}
         />
 
         <Stat
-          label="Retrieval coverage"
-          value={formatPercent(ragPerformance.retrievalCoveragePercent)}
+          label="Total time"
+          value={`p50 ${formatMs(ragPerformance.totalTime.p50)}`}
+          detail={`p95 ${formatMs(ragPerformance.totalTime.p95)} · ${ragPerformance.totalTime.count} timed runs`}
         />
 
         <Stat
-          label="Avg generation time"
-          value={formatMs(ragPerformance.avgGenerationTimeMs)}
-        />
-
-        <Stat
-          label="Avg total time"
-          value={formatMs(ragPerformance.avgTotalTimeMs)}
+          label="Runs with retrieval results"
+          value={retrievalRate.value}
+          detail={retrievalRate.detail}
         />
       </div>
 
+      {ragPerformance.timingsApproximate && (
+        <p>
+          Percentiles are approximate: this window has{" "}
+          {ragPerformance.totalRuns} runs; only the newest{" "}
+          {PERCENTILE_SAMPLE_LIMIT} were sampled.
+        </p>
+      )}
+
       {ragPerformance.totalRuns > 0 &&
-        ragPerformance.runsWithRetrievalTiming === 0 && (
+        ragPerformance.retrievalTime.count === 0 && (
           <p>
             No retrieval timings recorded yet. Retrieval time is saved for new
             answers — answers generated before retrieval timing was enabled
@@ -106,7 +170,8 @@ export default async function AdminPage() {
               <tr>
                 <th align="left">Model</th>
                 <th align="right">Runs</th>
-                <th align="right">Avg total time</th>
+                <th align="right">Total p50</th>
+                <th align="right">Total p95</th>
               </tr>
             </thead>
 
@@ -115,7 +180,12 @@ export default async function AdminPage() {
                 <tr key={model.model}>
                   <td data-label="Model">{model.model}</td>
                   <td data-label="Runs" align="right">{model.runs}</td>
-                  <td data-label="Avg total time" align="right">{formatMs(model.avgTotalTimeMs)}</td>
+                  <td data-label="Total p50" align="right">
+                    {formatMs(model.totalTimeP50)}
+                  </td>
+                  <td data-label="Total p95" align="right">
+                    {formatMs(model.totalTimeP95)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -137,27 +207,19 @@ export default async function AdminPage() {
 
         <Stat
           label="Answers with citations"
-          value={retrievalQuality.runsWithCitations}
+          value={citationRate.value}
+          detail={citationRate.detail}
         />
 
         <Stat
           label="Answers without citations"
           value={retrievalQuality.runsWithoutCitations}
-        />
-
-        <Stat
-          label="Citation coverage"
-          value={formatPercent(retrievalQuality.citationCoveragePercent)}
+          caption="Closest available proxy for a refusal — RagRun has no refused column."
         />
 
         <Stat label="Avg rank" value={formatAvg(retrievalQuality.avgRank)} />
 
         <Stat label="Avg score" value={formatScore(retrievalQuality.avgScore)} />
-
-        <Stat
-          label="Never-cited articles"
-          value={retrievalQuality.neverCitedChunks}
-        />
       </div>
 
       {retrievalQuality.totalRuns === 0 && (
@@ -231,22 +293,36 @@ export default async function AdminPage() {
         <Stat label="Positive" value={feedbackTotals.positive} />
 
         <Stat label="Negative" value={feedbackTotals.negative} />
-
-        <Stat
-          label="Coverage"
-          value={formatPercent(feedback.coverageRatePercent)}
-        />
-
-        <Stat
-          label="Positive rate"
-          value={formatPercent(feedback.positiveRatePercent)}
-        />
-
-        <Stat
-          label="Negative with comments"
-          value={feedback.negativeWithComments}
-        />
       </div>
+
+      <details className="admin-details">
+        <summary>Corpus and feedback detail</summary>
+
+        <div className="stats-grid">
+          <Stat
+            label="Never-cited articles"
+            value={retrievalQuality.neverCitedChunks}
+            detail="All-time total, not limited to the selected range."
+          />
+
+          <Stat
+            label="Feedback coverage"
+            value={feedbackCoverage.value}
+            detail={feedbackCoverage.detail}
+          />
+
+          <Stat
+            label="Positive rate"
+            value={positiveRate.value}
+            detail={positiveRate.detail}
+          />
+
+          <Stat
+            label="Negative with comments"
+            value={feedback.negativeWithComments}
+          />
+        </div>
+      </details>
 
       {feedback.recentNegativeComments.length > 0 && (
         <>
@@ -281,18 +357,85 @@ export default async function AdminPage() {
       <h2>Suggestions</h2>
 
       <div className="stats-grid">
-        <Stat label="Pending suggestions" value={suggestions.pendingCount} />
+        <Stat
+          label="Pending suggestions"
+          value={suggestions.pendingCount}
+          detail="Current queue, not limited to the selected range."
+        />
       </div>
     </main>
   );
 }
 
-function Stat({ label, value }: { label: string; value: number | string }) {
+function WorstRunsTable({
+  runs,
+  emptyMessage,
+}: {
+  runs: WorstRun[];
+  emptyMessage: string;
+}) {
+  if (runs.length === 0) {
+    return <p>{emptyMessage}</p>;
+  }
+
+  return (
+    <div className="table-scroll">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th align="left">When</th>
+            <th align="left">Model</th>
+            <th align="right">Total ms</th>
+            <th align="right">Dropped citations</th>
+            <th align="left">Conversation</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {runs.map((run) => (
+            <tr key={run.id}>
+              <td data-label="When">{formatDate(run.createdAt)}</td>
+              <td data-label="Model">{run.model}</td>
+              <td data-label="Total ms" align="right">
+                {formatMs(run.totalTimeMs)}
+              </td>
+              <td data-label="Dropped citations" align="right">
+                {run.droppedCitationCount}
+                {run.citationsDegraded ? " (degraded)" : ""}
+              </td>
+              <td data-label="Conversation">
+                <Link href={`/admin/conversations/${run.conversationId}`}>
+                  Open conversation
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  detail,
+  caption,
+}: {
+  label: string;
+  value: number | string;
+  detail?: string;
+  caption?: string;
+}) {
   return (
     <div className="stat-card">
       <div className="stat-label">{label}</div>
 
       <div className="stat-value">{value}</div>
+
+      {detail && <div className="stat-detail">{detail}</div>}
+
+      {caption && <p className="stat-caption">{caption}</p>}
     </div>
   );
 }

@@ -4,6 +4,8 @@ import {
   buildTopLaws,
   computeFeedbackEngagement,
   percent,
+  percentile,
+  summarizeTimings,
 } from "./admin-stats.repository";
 
 describe("percent", () => {
@@ -14,6 +16,41 @@ describe("percent", () => {
   it("returns a rounded percentage", () => {
     expect(percent(40, 50)).toBe(80);
     expect(percent(1, 3)).toBe(33.3);
+  });
+});
+
+describe("percentile", () => {
+  it("returns null for an empty sample", () => {
+    expect(percentile([], 50)).toBeNull();
+    expect(summarizeTimings([])).toEqual({ count: 0, p50: null, p95: null });
+  });
+
+  it("returns the single value for p50 and p95 in a single-row window", () => {
+    expect(percentile([120], 50)).toBe(120);
+    expect(percentile([120], 95)).toBe(120);
+    expect(summarizeTimings([120])).toEqual({
+      count: 1,
+      p50: 120,
+      p95: 120,
+    });
+  });
+
+  it("interpolates an even count", () => {
+    expect(percentile([100, 200], 50)).toBe(150);
+    expect(percentile([100, 200], 95)).toBe(195);
+  });
+
+  it("sorts values before computing percentiles", () => {
+    expect(percentile([300, 100, 200], 50)).toBe(200);
+    expect(percentile([300, 100, 200], 95)).toBe(290);
+  });
+
+  it("ignores null timing values in a summary", () => {
+    expect(summarizeTimings([null, 100, null, 200])).toEqual({
+      count: 2,
+      p50: 150,
+      p95: 195,
+    });
   });
 });
 

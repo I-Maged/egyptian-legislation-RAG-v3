@@ -1053,6 +1053,78 @@ button {
   margin-top: 8px;
 }
 
+.stat-detail {
+  font-size: 13px;
+  opacity: 0.75;
+  margin-top: 6px;
+}
+
+.stat-caption {
+  font-size: 12px;
+  opacity: 0.65;
+  margin-top: 8px;
+  line-height: 1.4;
+}
+
+.range-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 24px;
+}
+
+.range-nav a {
+  border: 1px solid #ddd;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.range-nav a[aria-current="page"] {
+  background: #1f2937;
+  border-color: #1f2937;
+  color: #fff;
+}
+
+.admin-details {
+  margin: 24px 0;
+}
+
+.admin-details > summary {
+  cursor: pointer;
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.admin-details .stats-grid {
+  margin-top: 16px;
+}
+
+.admin-conversation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.admin-conversation-message {
+  border-top: 1px solid #e5e7eb;
+  padding: 16px 0;
+}
+
+.admin-conversation-content {
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+
+.admin-conversation-run {
+  margin-top: 12px;
+}
+
 .data-table {
   width: 100%;
   border-collapse: collapse;

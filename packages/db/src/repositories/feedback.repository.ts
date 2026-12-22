@@ -1,4 +1,7 @@
-import type { FeedbackType } from "../../generated/prisma/client";
+import type {
+  FeedbackType,
+  Prisma,
+} from "../../generated/prisma/client";
 import { prisma } from "../client";
 
 export interface UpsertFeedbackInput {
@@ -78,9 +81,16 @@ export async function getFeedbackForMessages(
   });
 }
 
-export async function getFeedbackStats(): Promise<FeedbackStats> {
+export async function getFeedbackStats(
+  since: Date | null = null,
+): Promise<FeedbackStats> {
+  const where: Prisma.FeedbackWhereInput = since
+    ? { message: { ragRun: { createdAt: { gte: since } } } }
+    : {};
+
   const groups = await prisma.feedback.groupBy({
     by: ["type"],
+    where,
     _count: { _all: true },
   });
 
