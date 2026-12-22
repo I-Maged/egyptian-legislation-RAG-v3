@@ -17,6 +17,10 @@ import type { ChatBody } from "@/app/types/types";
 
 import { deriveChatTitle } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
+import {
+  CHAT_QUERY_TOO_LONG_MESSAGE,
+  MAX_CHAT_QUERY_LENGTH,
+} from "@/lib/chat-limits";
 import { toModelErrorResponse } from "@/lib/model-errors";
 import { enforceRateLimit } from "@/lib/rate-limit";
 
@@ -86,6 +90,13 @@ export async function POST(request: Request) {
         {
           error: "السؤال لا يمكن أن يكون فارغًا.",
         },
+        { status: 400 },
+      );
+    }
+
+    if (query.length > MAX_CHAT_QUERY_LENGTH) {
+      return NextResponse.json(
+        { error: CHAT_QUERY_TOO_LONG_MESSAGE },
         { status: 400 },
       );
     }

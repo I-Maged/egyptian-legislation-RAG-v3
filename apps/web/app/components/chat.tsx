@@ -24,6 +24,11 @@ import type {
 
 import type { Citation, Message } from "@/app/types/types";
 
+import {
+  CHAT_QUERY_COUNTER_THRESHOLD,
+  CHAT_QUERY_TOO_LONG_MESSAGE,
+  MAX_CHAT_QUERY_LENGTH,
+} from "@/lib/chat-limits";
 import { buildCorpusLine, type CorpusFacts } from "@/lib/utils/corpus-line";
 import { formatCitation, formatLawName } from "@/lib/utils/format-citation";
 import { textDirection } from "@/lib/utils/text-direction";
@@ -213,6 +218,9 @@ export default function Chat({
   const [activeCitation, setActiveCitation] = useState<Citation | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const chatAreaRef = useRef<HTMLElement>(null);
+  const queryLength = input.trim().length;
+  const showQueryCounter = queryLength >= CHAT_QUERY_COUNTER_THRESHOLD;
+  const queryTooLong = queryLength > MAX_CHAT_QUERY_LENGTH;
 
   const handleNewChat = useCallback(() => {
     setMessages([]);
@@ -301,7 +309,7 @@ export default function Chat({
   async function submit(event?: FormEvent) {
     event?.preventDefault();
     const query = input.trim();
-    if (!query || loading) return;
+    if (!query || query.length > MAX_CHAT_QUERY_LENGTH || loading) return;
 
     const requestStartedAt = Date.now();
 
@@ -524,18 +532,34 @@ export default function Chat({
             rows={1}
             disabled={loading}
             aria-label="السؤال القانوني"
+            aria-describedby={
+              showQueryCounter ? "chat-query-counter" : undefined
+            }
+            aria-invalid={queryTooLong || undefined}
             dir={inputDirection}
             style={{ direction: inputDirection }}
           />
           <button
             type="submit"
             className="send"
-            disabled={loading || !input.trim()}
+            disabled={loading || !input.trim() || queryTooLong}
             aria-label="إرسال"
           >
             ↑
           </button>
         </div>
+        {showQueryCounter && (
+          <div
+            id="chat-query-counter"
+            className={`composer-counter${queryTooLong ? " composer-counter--warning" : ""}`}
+            aria-live="polite"
+          >
+            <span>
+              {queryLength} / {MAX_CHAT_QUERY_LENGTH}
+            </span>
+            {queryTooLong && <span>{CHAT_QUERY_TOO_LONG_MESSAGE}</span>}
+          </div>
+        )}
         <div className="disclaimer">
           الإجابة تجريبية وليست استشارة قانونية ملزمة. الأسئلة تُرسَل إلى
           نموذج ذكاء اصطناعي مجاني وقد يراجعها بشر، فلا تكتب بيانات شخصية.
