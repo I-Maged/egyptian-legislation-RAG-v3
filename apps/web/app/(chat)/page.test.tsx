@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@egyptian-law/db", () => ({ getCorpusAnalytics: vi.fn() }));
+vi.mock("@/lib/auth/session", () => ({ getCurrentUser: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
 
@@ -15,9 +16,14 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 import { getCorpusAnalytics } from "@egyptian-law/db";
 
+import { getCurrentUser } from "@/lib/auth/session";
+import { sendChatMessage } from "@/lib/api";
+
 import HomePage from "./page";
 
 const mockedGetCorpusAnalytics = vi.mocked(getCorpusAnalytics);
+const mockedGetCurrentUser = vi.mocked(getCurrentUser);
+const mockedSendChatMessage = vi.mocked(sendChatMessage);
 const n = (value: number) => value.toLocaleString("ar-EG");
 
 const THREE_LAWS = "ثلاثة قوانين (العمل، والمالية العامة، والأحوال الشخصية)";
@@ -37,6 +43,7 @@ describe("home page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockedGetCorpusAnalytics.mockResolvedValue(analytics());
+    mockedGetCurrentUser.mockResolvedValue(null);
   });
 
   it("renders the corpus line from DB counts and computed evaluation counts", async () => {
@@ -93,5 +100,43 @@ describe("home page", () => {
     ).not.toBeInTheDocument();
 
     consoleError.mockRestore();
+  });
+
+  it("remounts the chat when the signed-in user changes", async () => {
+    mockedGetCurrentUser.mockResolvedValue({
+      id: "user-1",
+      email: "one@example.com",
+      name: "One",
+      role: "USER",
+    });
+    mockedSendChatMessage.mockResolvedValue({
+      answer: "إجابة المستخدم الأول.",
+      citations: [],
+      generation: { model: "test-model", durationMs: 10 },
+      conversationId: "conv-1",
+      messageId: "msg-1",
+    });
+
+    const first = await HomePage();
+    const { rerender } = render(first);
+
+    fireEvent.change(screen.getByLabelText("السؤال القانوني"), {
+      target: { value: "سؤال المستخدم الأول" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "إرسال" }));
+
+    expect(await screen.findByText("إجابة المستخدم الأول.")).toBeInTheDocument();
+
+    mockedGetCurrentUser.mockResolvedValue({
+      id: "user-2",
+      email: "two@example.com",
+      name: "Two",
+      role: "USER",
+    });
+
+    rerender(await HomePage());
+
+    expect(screen.queryByText("إجابة المستخدم الأول.")).not.toBeInTheDocument();
+    expect(screen.getByText("كيف يمكنني مساعدتك؟")).toBeInTheDocument();
   });
 });

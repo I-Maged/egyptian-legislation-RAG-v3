@@ -11,7 +11,12 @@ vi.mock("@egyptian-law/db", () => ({
   deleteConversation: vi.fn(),
 }));
 
+vi.mock("@/lib/rate-limit", () => ({
+  enforceRateLimit: vi.fn(),
+}));
+
 import { getCurrentUser } from "@/lib/auth/session";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import {
   deleteConversation,
   getConversationForUser,
@@ -21,6 +26,7 @@ import {
 import { DELETE, GET } from "./route";
 
 const mockedGetCurrentUser = vi.mocked(getCurrentUser);
+const mockedEnforceRateLimit = vi.mocked(enforceRateLimit);
 const mockedGetConversationForUser = vi.mocked(getConversationForUser);
 const mockedGetFeedbackForMessages = vi.mocked(getFeedbackForMessages);
 const mockedDeleteConversation = vi.mocked(deleteConversation);
@@ -52,6 +58,7 @@ function context(id: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   mockedGetCurrentUser.mockResolvedValue(user);
+  mockedEnforceRateLimit.mockResolvedValue({ ok: true });
   mockedGetFeedbackForMessages.mockResolvedValue([]);
 });
 
@@ -62,6 +69,26 @@ describe("GET /api/conversations/[id]", () => {
     const response = await GET(new Request("http://localhost/x"), context("conv-1"));
 
     expect(response.status).toBe(401);
+  });
+
+  it("returns 429 when the per-user read budget is exhausted", async () => {
+    mockedEnforceRateLimit.mockResolvedValue({
+      ok: false,
+      error: "Too many requests — please wait a moment.",
+      status: 429,
+    });
+
+    const response = await GET(
+      new Request("http://localhost/x"),
+      context("conv-1"),
+    );
+
+    expect(response.status).toBe(429);
+    expect(mockedEnforceRateLimit).toHaveBeenCalledWith(
+      "conversationRead",
+      "user-1",
+    );
+    expect(mockedGetConversationForUser).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the conversation is missing or foreign", async () => {
@@ -282,6 +309,7 @@ describe("DELETE /api/conversations/[id]", () => {
     );
 
     expect(response.status).toBe(204);
+    expect(mockedEnforceRateLimit).not.toHaveBeenCalled();
     expect(mockedGetConversationForUser).not.toHaveBeenCalled();
     expect(mockedDeleteConversation).toHaveBeenCalledWith("conv-1", "user-1");
   });

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { listConversations } from "@egyptian-law/db";
 
 import { getCurrentUser } from "@/lib/auth/session";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -13,6 +14,15 @@ export async function GET() {
     return NextResponse.json(
       { error: "يجب تسجيل الدخول." },
       { status: 401 },
+    );
+  }
+
+  const limited = await enforceRateLimit("conversationRead", user.id);
+
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: limited.error },
+      { status: limited.status },
     );
   }
 

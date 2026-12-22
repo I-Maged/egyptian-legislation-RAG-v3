@@ -1,6 +1,4 @@
-import { redirect } from "next/navigation";
-
-import { getCurrentUser } from "@/lib/auth/session";
+import { requireAdmin } from "@/lib/auth/require-admin";
 
 /**
  * The proxy is an edge middleware and can only read the signed token, so a
@@ -13,15 +11,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    redirect("/sign-in");
-  }
-
-  if (user.role !== "ADMIN") {
-    redirect("/");
-  }
+  await requireAdmin();
 
   return <>{children}</>;
 }

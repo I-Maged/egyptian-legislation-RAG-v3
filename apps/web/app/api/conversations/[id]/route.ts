@@ -8,6 +8,7 @@ import {
 
 import type { ChatCitation } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth/session";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -52,6 +53,15 @@ export async function GET(_request: Request, context: RouteContext) {
     return NextResponse.json(
       { error: "يجب تسجيل الدخول." },
       { status: 401 },
+    );
+  }
+
+  const limited = await enforceRateLimit("conversationRead", user.id);
+
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: limited.error },
+      { status: limited.status },
     );
   }
 
