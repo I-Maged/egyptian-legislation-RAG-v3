@@ -418,7 +418,7 @@ describe("POST /api/chat", () => {
 
     mockedCreateConversation.mockResolvedValue(conversation);
 
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const response = await POST(makeRequest({ query: "سؤال" }));
     const body = (await response.json()) as { error: string };
@@ -428,7 +428,7 @@ describe("POST /api/chat", () => {
     expect(JSON.stringify(body)).not.toContain("Cloudflare");
     expect(JSON.stringify(body)).not.toContain("403");
     expect(JSON.stringify(body)).not.toContain(detail);
-    expect(warnSpy).toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalled();
     expect(mockedCaptureException).toHaveBeenCalledWith(providerError, {
       tags: {
         route: "/api/chat",
@@ -438,7 +438,7 @@ describe("POST /api/chat", () => {
       },
     });
 
-    warnSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 
   it("returns 503 with the unavailable message and hides config details", async () => {
@@ -452,7 +452,7 @@ describe("POST /api/chat", () => {
 
     mockedCreateConversation.mockResolvedValue(conversation);
 
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const response = await POST(makeRequest({ query: "سؤال" }));
     const body = (await response.json()) as { error: string };
@@ -461,7 +461,7 @@ describe("POST /api/chat", () => {
     expect(body).toEqual({ error: SERVICE_UNAVAILABLE_MESSAGE });
     expect(JSON.stringify(body)).not.toContain("GENERATION_MODEL");
     expect(JSON.stringify(body)).not.toContain(detail);
-    expect(warnSpy).toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalled();
     expect(mockedCaptureException).toHaveBeenCalledWith(configError, {
       tags: {
         route: "/api/chat",
@@ -471,7 +471,7 @@ describe("POST /api/chat", () => {
       },
     });
 
-    warnSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 
   it("returns 500 with the generic message and reports when the RAG service fails", async () => {

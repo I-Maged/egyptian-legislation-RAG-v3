@@ -190,9 +190,9 @@ export async function POST(request: Request) {
     const modelError = toModelErrorResponse(error);
 
     if (modelError) {
-      console.warn("/api/chat model provider error", error);
-
       if (modelError.status >= 500) {
+        console.error("/api/chat model provider error", error);
+
         Sentry.captureException(error, {
           tags: {
             route: "/api/chat",
@@ -201,6 +201,8 @@ export async function POST(request: Request) {
             "provider.status": String(modelError.status),
           },
         });
+      } else {
+        console.warn("/api/chat model provider error", error);
       }
 
       return NextResponse.json(
