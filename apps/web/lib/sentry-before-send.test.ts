@@ -91,6 +91,55 @@ describe("beforeSend", () => {
     expect(cleaned.tags?.["url.path"]).toBe("/api/chat");
   });
 
+  it("normalizes tagged exception and event messages while keeping stack frames", () => {
+    const frames = [
+      {
+        filename: "apps/web/app/api/chat/route.ts",
+        function: "POST",
+        lineno: 100,
+        colno: 5,
+        in_app: true,
+      },
+    ];
+    const mechanism = { type: "generic", handled: true };
+    const event = makeErrorEvent({
+      message: "رمز الوصول غير صالح",
+      logentry: { message: "فشل الطلب: Provider echoed the query" },
+      exception: {
+        values: [
+          {
+            type: "ProviderRequestError",
+            value: "رمز الوصول غير صالح",
+            mechanism,
+            stacktrace: { frames },
+          },
+          {
+            type: "Error",
+            value: "فشل الطلب: Provider echoed the query",
+            stacktrace: { frames },
+          },
+        ],
+      },
+      tags: {
+        route: "/api/chat",
+        "privacy.normalized": "1",
+      },
+    });
+
+    const cleaned = beforeSend(event);
+
+    expect(cleaned.message).toBe("[normalized]");
+    expect(cleaned.logentry?.message).toBe("[normalized]");
+    expect(cleaned.exception?.values?.map((exception) => exception.value)).toEqual(
+      ["[normalized]", "[normalized]"],
+    );
+    expect(cleaned.exception?.values?.[0]?.type).toBe("ProviderRequestError");
+    expect(cleaned.exception?.values?.[0]?.mechanism).toEqual(mechanism);
+    expect(cleaned.exception?.values?.[0]?.stacktrace?.frames).toEqual(frames);
+    expect(cleaned.exception?.values?.[1]?.stacktrace?.frames).toEqual(frames);
+    expect(cleaned.tags?.["privacy.normalized"]).toBe("1");
+  });
+
   it("keeps short Arabic app messages but redacts Arabic runs over 120 characters", () => {
     for (const shortMessage of [
       "رمز الوصول غير صالح",
