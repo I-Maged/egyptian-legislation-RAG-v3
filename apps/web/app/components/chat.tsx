@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-
 import {
   FormEvent,
   useCallback,
@@ -22,41 +20,20 @@ import type {
   ConversationSummary,
 } from "@/lib/api";
 
-import type { Citation, Message } from "@/app/types/types";
+import type {
+  Citation,
+  Message,
+  MessageFeedbackType,
+} from "@/app/types/types";
 
 import { MAX_CHAT_QUERY_LENGTH } from "@/lib/chat-limits";
 import { buildCorpusLine, type CorpusFacts } from "@/lib/utils/corpus-line";
-import { formatCitation, formatLawName } from "@/lib/utils/format-citation";
 
+import { CitationModal } from "./citation-modal";
 import { Composer } from "./composer";
-import { FeedbackControls } from "./feedback-controls";
-import { MessageContent } from "./chat-message-content";
+import { MessageList } from "./message-list";
 import { useNavbarAction, useSidebarHistory } from "./navbar";
 import { useUser } from "./user-provider";
-
-/** Names the exact markers the server could not tie to a source, or flags a total drop. */
-function DegradedNotice({ message }: { message: Message }) {
-  if (!message.citationsDegraded && !(message.droppedCitationCount ?? 0)) {
-    return null;
-  }
-
-  const totalDrop = (message.citations?.length ?? 0) === 0;
-  const ids = message.droppedCitationIds ?? [];
-
-  const text = totalDrop
-    ? "تعذّر التحقق من مصادر الإجابة"
-    : ids.length === 0
-      ? "لم يتم التحقق من بعض المصادر؛ الاستشهادات المعروضة غير مكتملة."
-      : ids.length === 1
-        ? `لم يتم التحقق من المصدر ${ids[0]}؛ لا يوجد مرجع موثوق يقابله.`
-        : `لم يتم التحقق من المصادر ${ids.join("، ")}؛ لا توجد مراجع موثوقة تقابلها.`;
-
-  return (
-    <p className="sources-degraded" role="status">
-      {text}
-    </p>
-  );
-}
 
 function toLocalMessages(messages: ConversationMessage[]): Message[] {
   return messages.map((message) => ({
@@ -392,6 +369,17 @@ export default function Chat({
     }
   }
 
+  function handleFeedbackChange(
+    messageId: string,
+    value: MessageFeedbackType | null,
+  ) {
+    setMessages((current) =>
+      current.map((item) =>
+        item.id === messageId ? { ...item, feedback: value } : item,
+      ),
+    );
+  }
+
   return (
     <div className="workspace">
       <main className="shell">
@@ -438,70 +426,12 @@ export default function Chat({
             {corpusLine && <p className="welcome-corpus">{corpusLine}</p>}
           </div>
         ) : (
-          <div className="messages">
-            {messages.map((message) => (
-              <article key={message.id} className={`message ${message.role}`}>
-                <div className="avatar">
-                  {message.role === "user" ? "أنت" : "ق"}
-                </div>
-                <div className="message-body">
-                  <div className="message-role">
-                    {message.role === "user" ? "أنت" : "المساعد القانوني"}
-                  </div>
-                  <MessageContent
-                    content={message.content}
-                    citations={message.citations}
-                    onCitationClick={setActiveCitation}
-                  />
-                  {message.role === "assistant" && message.persistedId && (
-                    <FeedbackControls
-                      messageId={message.persistedId}
-                      feedback={message.feedback ?? null}
-                      onChange={(value) =>
-                        setMessages((current) =>
-                          current.map((item) =>
-                            item.id === message.id
-                              ? { ...item, feedback: value }
-                              : item,
-                          ),
-                        )
-                      }
-                    />
-                  )}
-                  <DegradedNotice message={message} />
-                  {message.role === "assistant" && message.guest && (
-                    <p className="guest-prompt">
-                      <Link href="/sign-in">سجّل حسابك لتكمل</Link>
-                    </p>
-                  )}
-                  {message.citations && message.citations.length > 0 && (
-                    <div className="sources">
-                      <div className="sources-title">المصادر</div>
-                      {message.citations.map((citation) => (
-                        <div className="source" key={citation.id}>
-                          <span className="source-id">{citation.id}</span>
-                          <span>{formatCitation(citation)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </article>
-            ))}
-            {loading && (
-              <article className="message assistant">
-                <div className="avatar">ق</div>
-                <div className="message-body">
-                  <div className="message-role">المساعد القانوني</div>
-                  <div className="typing">
-                    <span />
-                    <span />
-                    <span />
-                  </div>
-                </div>
-              </article>
-            )}
-          </div>
+          <MessageList
+            messages={messages}
+            loading={loading}
+            onCitationClick={setActiveCitation}
+            onFeedbackChange={handleFeedbackChange}
+          />
         )}
       </section>
 
@@ -513,71 +443,10 @@ export default function Chat({
         textareaRef={inputRef}
       />
 
-      {activeCitation && (
-        <div
-          className="citation-overlay"
-          onClick={() => setActiveCitation(null)}
-        >
-          <div
-            className="citation-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`المصدر ${activeCitation.id}`}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header className="citation-modal-header">
-              <div className="citation-modal-title">
-                <span className="source-id">{activeCitation.id}</span>
-                <span>{formatCitation(activeCitation)}</span>
-              </div>
-              <button
-                type="button"
-                className="citation-modal-close"
-                onClick={() => setActiveCitation(null)}
-                aria-label="إغلاق"
-              >
-                ×
-              </button>
-            </header>
-            <dl className="citation-meta">
-              <div>
-                <dt>القانون</dt>
-                <dd>{formatLawName(activeCitation)}</dd>
-              </div>
-              {activeCitation.articleTitle && (
-                <div>
-                  <dt>عنوان المادة</dt>
-                  <dd>{activeCitation.articleTitle}</dd>
-                </div>
-              )}
-              {(activeCitation.pageStart !== null ||
-                activeCitation.pageEnd !== null) && (
-                <div>
-                  <dt>الصفحات</dt>
-                  <dd>
-                    {activeCitation.pageEnd === null ||
-                    activeCitation.pageEnd === activeCitation.pageStart
-                      ? `${activeCitation.pageStart}`
-                      : `${activeCitation.pageStart}-${activeCitation.pageEnd}`}
-                  </dd>
-                </div>
-              )}
-              <div>
-                <dt>الملف المصدر</dt>
-                <dd>{activeCitation.sourceFile}</dd>
-              </div>
-            </dl>
-            <div className="citation-text-title">النص القانوني</div>
-            <blockquote
-              className="citation-text"
-              dir="rtl"
-              style={{ direction: "rtl" }}
-            >
-              {activeCitation.text}
-            </blockquote>
-          </div>
-        </div>
-      )}
+      <CitationModal
+        citation={activeCitation}
+        onClose={() => setActiveCitation(null)}
+      />
       </main>
     </div>
   );
