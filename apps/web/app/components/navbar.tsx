@@ -12,6 +12,8 @@ import {
   type RefObject,
 } from "react";
 
+import { useIsDesktop, useIsomorphicLayoutEffect } from "./sidebar-viewport";
+
 export type NavbarAction = {
   onClick: () => void;
   disabled?: boolean;
@@ -27,6 +29,7 @@ export type SidebarHistory = {
 
 type SidebarControls = {
   open: boolean;
+  isDesktop: boolean;
   toggle: () => void;
   close: () => void;
   menuButtonRef: RefObject<HTMLButtonElement | null>;
@@ -44,6 +47,7 @@ const NavbarSetterContext = createContext<(action: NavbarAction) => void>(
 
 const SidebarControlsContext = createContext<SidebarControls>({
   open: false,
+  isDesktop: false,
   toggle: () => {},
   close: () => {},
   menuButtonRef: DEFAULT_MENU_BUTTON_REF,
@@ -63,14 +67,21 @@ export function NavbarProvider({ children }: { children: ReactNode }) {
   const [action, setAction] = useState<NavbarAction>(null);
   const [history, setHistory] = useState<SidebarHistory>(null);
   const [open, setOpen] = useState(false);
+  const isDesktop = useIsDesktop();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Crossing into the persistent column discards drawer state before paint, so
+  // shrinking back to mobile cannot resurrect a drawer the visitor never saw.
+  useIsomorphicLayoutEffect(() => {
+    if (isDesktop) setOpen(false);
+  }, [isDesktop]);
 
   const toggle = useCallback(() => setOpen((value) => !value), []);
   const close = useCallback(() => setOpen(false), []);
 
   const controls = useMemo(
-    () => ({ open, toggle, close, menuButtonRef }),
-    [open, toggle, close],
+    () => ({ open, isDesktop, toggle, close, menuButtonRef }),
+    [open, isDesktop, toggle, close],
   );
 
   return (

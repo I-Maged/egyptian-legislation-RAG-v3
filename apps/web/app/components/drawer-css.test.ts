@@ -14,11 +14,31 @@ if (!cssPath) throw new Error("Cannot locate apps/web/app/globals.css");
 const css = readFileSync(cssPath, "utf8");
 
 /** Extract a selector's rule body without depending on formatting. */
-function ruleBody(selector: string): string {
+function ruleBody(selector: string, source = css): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const rule = new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{`, "m").exec(css);
+  const rule = new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{`, "m").exec(source);
 
   if (!rule) throw new Error(`Missing CSS rule: ${selector}`);
+
+  const start = rule.index + rule[0].length;
+  let depth = 1;
+  let end = start;
+
+  while (end < source.length && depth > 0) {
+    if (source[end] === "{") depth += 1;
+    if (source[end] === "}") depth -= 1;
+    end += 1;
+  }
+
+  return source.slice(start, end - 1);
+}
+
+/** Extract the body of a top-level @media block. */
+function mediaBody(query: string): string {
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rule = new RegExp(`@media\\s*${escaped}\\s*\\{`, "m").exec(css);
+
+  if (!rule) throw new Error(`Missing media query: ${query}`);
 
   const start = rule.index + rule[0].length;
   let depth = 1;
@@ -90,5 +110,31 @@ describe("drawer stylesheet contract", () => {
       expect(pixelValue(body, "width")).toBeGreaterThanOrEqual(44);
       expect(pixelValue(body, "height")).toBeGreaterThanOrEqual(44);
     }
+  });
+
+  it("hides drawer-only controls and shows the column at desktop width", () => {
+    const desktop = mediaBody("(min-width: 1024px)");
+
+    for (const selector of [
+      ".menu-toggle",
+      ".sidebar-close",
+      ".sidebar-backdrop",
+    ]) {
+      expect(ruleBody(selector, desktop)).toMatch(/display\s*:\s*none/);
+    }
+
+    expect(ruleBody(".app-sidebar", desktop)).toMatch(
+      /visibility\s*:\s*visible/,
+    );
+    expect(ruleBody(".app-sidebar", desktop)).toMatch(/transform\s*:\s*none/);
+    expect(ruleBody(".app-sidebar--open", desktop)).toMatch(
+      /transform\s*:\s*none/,
+    );
+  });
+
+  it("caps assistant answers at a readable 68ch measure", () => {
+    expect(
+      ruleBody(".message.assistant .message-body"),
+    ).toMatch(/max-width\s*:\s*68ch/);
   });
 });

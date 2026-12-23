@@ -50,6 +50,22 @@ async function openSidebar() {
   return user;
 }
 
+function mockDesktopViewport() {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: query === "(min-width: 1024px)",
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(() => false),
+    })),
+  );
+}
+
 describe("Navbar and sidebar", () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -227,6 +243,34 @@ describe("Navbar and sidebar", () => {
 
     await user.tab();
     expect(close).toHaveFocus();
+  });
+
+  it("renders a normal, scrollable column at desktop width", async () => {
+    mockDesktopViewport();
+    document.body.style.overflow = "auto";
+
+    try {
+      renderApp(sampleUser);
+      const column = document.getElementById("app-sidebar");
+      const user = userEvent.setup();
+
+      expect(column).not.toHaveAttribute("inert");
+      expect(column).not.toHaveAttribute("aria-hidden");
+      expect(column).not.toHaveAttribute("role");
+      expect(column).not.toHaveAttribute("aria-modal");
+      expect(document.querySelector(".sidebar-backdrop")).not.toHaveClass(
+        "sidebar-backdrop--open",
+      );
+
+      await user.keyboard("{Escape}");
+
+      expect(column).not.toHaveAttribute("inert");
+      expect(column).not.toHaveAttribute("aria-hidden");
+      expect(document.body.style.overflow).toBe("auto");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    } finally {
+      document.body.style.overflow = "";
+    }
   });
 
   it("marks the drawer as a modal dialog and makes the page inert only while open", async () => {
