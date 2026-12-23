@@ -9,7 +9,10 @@ import {
 
 import { requireAdmin } from "@/lib/auth/require-admin";
 
-import { formatGuardedRate } from "./format";
+import {
+  formatGuardedRate,
+  MIN_RATIO_DENOMINATOR,
+} from "./format";
 import { ADMIN_RANGES, adminRangeSince, parseAdminRange } from "./range";
 import { shouldShowWorstRuns } from "./worst-runs";
 
@@ -17,6 +20,8 @@ import { shouldShowWorstRuns } from "./worst-runs";
 // database, and there is no database available at `next build` time
 // (Docker builder) to prerender against.
 export const dynamic = "force-dynamic";
+
+const suppressedRateCaption = `Percentage appears once the count reaches ${MIN_RATIO_DENOMINATOR}.`;
 
 function formatMs(value: number | null): string {
   if (value === null) return "-";
@@ -133,7 +138,8 @@ export default async function AdminPage({
         <Stat
           label="Runs with retrieval results"
           value={retrievalRate.value}
-          detail={retrievalRate.detail}
+          detail={retrievalRate.suppressed ? undefined : retrievalRate.detail}
+          caption={retrievalRate.suppressed ? suppressedRateCaption : undefined}
         />
       </div>
 
@@ -199,7 +205,8 @@ export default async function AdminPage({
         <Stat
           label="Answers with citations"
           value={citationRate.value}
-          detail={citationRate.detail}
+          detail={citationRate.suppressed ? undefined : citationRate.detail}
+          caption={citationRate.suppressed ? suppressedRateCaption : undefined}
         />
 
         <Stat
@@ -323,13 +330,21 @@ export default async function AdminPage({
           <Stat
             label="Feedback coverage"
             value={feedbackCoverage.value}
-            detail={feedbackCoverage.detail}
+            detail={
+              feedbackCoverage.suppressed ? undefined : feedbackCoverage.detail
+            }
+            caption={
+              feedbackCoverage.suppressed ? suppressedRateCaption : undefined
+            }
           />
 
           <Stat
             label="Positive rate"
             value={positiveRate.value}
-            detail={positiveRate.detail}
+            detail={positiveRate.suppressed ? undefined : positiveRate.detail}
+            caption={
+              positiveRate.suppressed ? suppressedRateCaption : undefined
+            }
           />
 
           <Stat
