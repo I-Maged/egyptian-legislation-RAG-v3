@@ -5,18 +5,18 @@ import { formatGuardedRate } from "./format";
 describe("formatGuardedRate", () => {
   it("suppresses percentages below the minimum denominator", () => {
     expect(formatGuardedRate(3, 4)).toEqual({
-      value: "—",
-      detail: "3/4",
+      value: "3 of 4",
+      detail: "",
       suppressed: true,
     });
     expect(formatGuardedRate(9, 9)).toEqual({
-      value: "—",
-      detail: "9/9",
+      value: "9 of 9",
+      detail: "",
       suppressed: true,
     });
     expect(formatGuardedRate(0, 0)).toEqual({
-      value: "—",
-      detail: "0/0",
+      value: "0 of 0",
+      detail: "",
       suppressed: true,
     });
   });
