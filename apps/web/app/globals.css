@@ -968,6 +968,10 @@ button {
     display: none;
   }
 
+  .sidebar-head {
+    display: none;
+  }
+
   .menu-toggle {
     display: none;
   }

@@ -117,6 +117,7 @@ describe("drawer stylesheet contract", () => {
 
     for (const selector of [
       ".menu-toggle",
+      ".sidebar-head",
       ".sidebar-close",
       ".sidebar-backdrop",
     ]) {
