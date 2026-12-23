@@ -11,6 +11,7 @@ import {
   ConversationNotFoundError,
   createConversation,
   getConversationOwnership,
+  getRecentConversationMessages,
 } from "@egyptian-law/db";
 
 import type { ChatBody } from "@/app/types/types";
@@ -49,6 +50,7 @@ function buildChatPayload(response: RagResponse) {
     citationsDegraded: response.citationsDegraded,
     droppedCitationCount: response.droppedCitationCount,
     droppedCitationIds: response.droppedCitationIds,
+    queryRewrite: response.queryRewrite,
     generation: response.generation,
   };
 }
@@ -115,6 +117,7 @@ export async function POST(request: Request) {
       typeof body.conversationId === "string" ? body.conversationId.trim() : "";
 
     let conversationId: string;
+    let history: Array<{ role: "user" | "assistant"; content: string }> = [];
 
     if (requestedConversationId) {
       const existing = await getConversationOwnership(
@@ -130,6 +133,18 @@ export async function POST(request: Request) {
       }
 
       conversationId = existing.id;
+
+      // Load history before appending the current question, so it contains
+      // only completed prior turns. The query scopes the read to the owner.
+      const recentMessages = await getRecentConversationMessages(
+        conversationId,
+        user.id,
+      );
+
+      history = recentMessages.map((message) => ({
+        role: message.role === "USER" ? "user" : "assistant",
+        content: message.content,
+      }));
     } else {
       const created = await createConversation({
         userId: user.id,
@@ -155,6 +170,8 @@ export async function POST(request: Request) {
 
     const response: RagResponse = await service.answer({
       query,
+
+      ...(history.length > 0 ? { history } : {}),
 
       ...(lawDocumentId
         ? {

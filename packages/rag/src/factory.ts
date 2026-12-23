@@ -17,6 +17,7 @@ import {
   createEmbeddingProvider,
   createGenerationProvider,
 } from "./providers";
+import { isQueryRewriteEnabled } from "./query-rewrite";
 
 import { RagService, type RagServiceOptions } from "./service";
 
@@ -147,7 +148,15 @@ export function getRagService(
 
   const generator = createGenerationProvider(generationConfig);
 
-  const service = new RagService(ragRetriever, generator, options);
+  const queryRewriteEnabled = isQueryRewriteEnabled(
+    env,
+    options.queryRewriteEnabled,
+  );
+
+  const service = new RagService(ragRetriever, generator, {
+    ...options,
+    queryRewriteEnabled,
+  });
 
   if (Object.keys(options).length === 0) {
     defaultRagService = service;

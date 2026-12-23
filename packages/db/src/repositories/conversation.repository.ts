@@ -104,6 +104,34 @@ export async function getConversationOwnership(id: string, userId: string) {
   });
 }
 
+export const RECENT_CONVERSATION_MESSAGES_LIMIT = 6;
+
+/**
+ * Bounded history read for follow-up questions. Scoped to the conversation
+ * owner, returning the last completed messages in chronological order.
+ */
+export async function getRecentConversationMessages(
+  conversationId: string,
+  userId: string,
+  limit: number = RECENT_CONVERSATION_MESSAGES_LIMIT,
+) {
+  if (!Number.isInteger(limit) || limit <= 0) {
+    throw new Error(`Invalid recent-message limit: ${limit}`);
+  }
+
+  const messages = await prisma.message.findMany({
+    where: {
+      conversationId,
+      conversation: { userId },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: limit,
+    select: { role: true, content: true },
+  });
+
+  return messages.reverse();
+}
+
 export async function listConversations(userId: string) {
   return prisma.conversation.findMany({
     where: { userId },

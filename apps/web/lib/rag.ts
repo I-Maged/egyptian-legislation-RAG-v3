@@ -17,6 +17,8 @@ let service: RagService | undefined;
  * `GENERATION_THINK`, `GENERATION_TIMEOUT_MS`, `GENERATION_PROVIDER`,
  * `GENERATION_BASE_URL`, `GEMINI_API_KEY`, `EMBEDDING_PROVIDER`,
  * `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`.
+ * `RAG_QUERY_REWRITE_ENABLED=false` skips the follow-up rewrite in local
+ * development only; production always enables it.
  */
 export function getRagService(): RagService {
   if (service) {
