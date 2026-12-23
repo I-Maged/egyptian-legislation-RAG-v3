@@ -264,6 +264,11 @@ button {
   max-width: 780px;
 }
 
+/* A readable line length for assistant answers, independent of viewport width. */
+.message.assistant .message-body {
+  max-width: 68ch;
+}
+
 .message-role {
   font-size: 12px;
   color: #6b7280;
@@ -647,6 +652,15 @@ button {
   min-height: calc(100dvh - 64px);
 }
 
+.app-frame {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.app-main {
+  min-width: 0;
+}
+
 /* ===== Global navigation drawer ===== */
 
 .app-sidebar {
@@ -920,6 +934,51 @@ button {
   background: transparent;
   color: inherit;
   font-size: 16px;
+}
+
+@media (min-width: 1024px) {
+  .app-frame {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+
+  .app-sidebar {
+    position: sticky;
+    inset-block: auto;
+    inset-inline-start: auto;
+    top: 0;
+    z-index: auto;
+    align-self: start;
+    width: 300px;
+    height: 100vh;
+    height: 100dvh;
+    transform: none;
+    visibility: visible;
+    box-shadow: none;
+    transition: none;
+  }
+
+  .app-sidebar--open {
+    transform: none;
+    visibility: visible;
+    transition: none;
+  }
+
+  .sidebar-backdrop {
+    display: none;
+  }
+
+  .sidebar-head {
+    display: none;
+  }
+
+  .menu-toggle {
+    display: none;
+  }
+
+  .sidebar-close {
+    display: none;
+  }
 }
 
 @keyframes pulse {

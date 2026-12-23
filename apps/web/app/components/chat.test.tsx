@@ -967,6 +967,83 @@ describe("Global sidebar and chat", () => {
     );
   });
 
+  it("loads a conversation from the desktop column without closing it", async () => {
+    const user = userEvent.setup();
+    const originalMatchMedia = Object.getOwnPropertyDescriptor(
+      window,
+      "matchMedia",
+    );
+
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      writable: true,
+      value: vi.fn((query: string) => ({
+        matches: query === "(min-width: 1024px)",
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(() => false),
+      })),
+    });
+
+    mockedFetchConversations.mockResolvedValue([
+      {
+        id: "conv-desktop",
+        title: "سؤال من العمود",
+        messageCount: 2,
+        createdAt: "2026-08-01T10:00:00.000Z",
+        updatedAt: "2026-08-02T10:00:00.000Z",
+      },
+    ]);
+    mockedFetchConversation.mockResolvedValue({
+      id: "conv-desktop",
+      title: "سؤال من العمود",
+      messages: [
+        {
+          id: "m1",
+          role: "USER" as const,
+          content: "ما هي مدة الإخطار؟",
+          createdAt: "2026-08-01T10:00:00.000Z",
+        },
+      ],
+    });
+
+    try {
+      render(
+        <UserProvider initialUser={signedInUser}>
+          <NavbarProvider>
+            <div className="app-frame">
+              <Sidebar />
+              <div className="app-main">
+                <Navbar />
+                <Chat />
+              </div>
+            </div>
+          </NavbarProvider>
+        </UserProvider>,
+      );
+
+      await user.click(await screen.findByText("سؤال من العمود"));
+
+      expect(mockedFetchConversation).toHaveBeenCalledWith("conv-desktop");
+      expect(await screen.findByText("ما هي مدة الإخطار؟")).toBeInTheDocument();
+      expect(screen.getByRole("complementary", { name: "القائمة الرئيسية" }))
+        .toBeInTheDocument();
+      expect(document.getElementById("app-sidebar")).not.toHaveClass(
+        "app-sidebar--open",
+      );
+    } finally {
+      if (originalMatchMedia) {
+        Object.defineProperty(window, "matchMedia", originalMatchMedia);
+      } else {
+        delete (window as unknown as Record<string, unknown>).matchMedia;
+      }
+    }
+  });
+
   it("smoothly scrolls the chat area as a question and answer arrive", async () => {
     mockResponse();
 

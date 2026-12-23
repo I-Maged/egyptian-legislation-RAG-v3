@@ -45,9 +45,13 @@ export default function RootLayout({
       <body>
         <UserProvider>
           <NavbarProvider>
-            <Navbar />
-            <Sidebar />
-            {children}
+            <div className="app-frame">
+              <Sidebar />
+              <div className="app-main">
+                <Navbar />
+                {children}
+              </div>
+            </div>
           </NavbarProvider>
         </UserProvider>
       </body>
