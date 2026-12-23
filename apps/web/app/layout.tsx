@@ -2,7 +2,15 @@ import type { Metadata } from "next";
 import Navbar, { NavbarProvider } from "./components/navbar";
 import Sidebar from "./components/sidebar";
 import { UserProvider } from "./components/user-provider";
-import "./globals.css";
+import "./styles/base.css";
+import "./styles/layout.css";
+import "./styles/chat.css";
+import "./styles/workspace.css";
+import "./styles/sidebar.css";
+import "./styles/chat-responsive.css";
+import "./styles/admin.css";
+import "./styles/auth.css";
+import "./styles/admin-responsive.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://egyptian-legislation-rag.vercel.app"),
