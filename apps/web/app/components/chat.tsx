@@ -394,7 +394,6 @@ export default function Chat({
         <section className="chat-area" ref={chatAreaRef}>
         {messages.length === 0 ? (
           <div className="welcome">
-            <div className="welcome-icon">§</div>
             <h1>كيف يمكنني مساعدتك؟</h1>
             <p>
               اسأل عن مادة أو حكم أو قاعدة واردة في التشريعات المصرية الموجودة
