@@ -1,0 +1,181 @@
+/* ===== Admin ===== */
+
+.admin-main {
+  padding: clamp(18px, 4vw, 32px);
+}
+
+.admin-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-top: 24px;
+  margin-bottom: 32px;
+}
+
+.stat-card {
+  border: 1px solid #ddd;
+  padding: 20px;
+  border-radius: 8px;
+}
+
+.stat-label {
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.stat-value {
+  font-size: 32px;
+  font-weight: 700;
+  margin-top: 8px;
+}
+
+.stat-detail {
+  font-size: 13px;
+  opacity: 0.75;
+  margin-top: 6px;
+}
+
+.stat-caption {
+  font-size: 12px;
+  opacity: 0.65;
+  margin-top: 8px;
+  line-height: 1.4;
+}
+
+.range-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 24px;
+}
+
+.range-nav a {
+  border: 1px solid #ddd;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.range-nav a[aria-current="page"] {
+  background: #1f2937;
+  border-color: #1f2937;
+  color: #fff;
+}
+
+.admin-details {
+  margin: 24px 0;
+}
+
+.admin-details > summary {
+  cursor: pointer;
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.admin-details .stats-grid {
+  margin-top: 16px;
+}
+
+.admin-conversation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.admin-conversation-message {
+  border-top: 1px solid #e5e7eb;
+  padding: 16px 0;
+}
+
+.admin-conversation-content {
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+
+.admin-conversation-run {
+  margin-top: 12px;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 16px;
+}
+
+.data-table th,
+.data-table td {
+  padding: 8px 12px;
+  vertical-align: top;
+}
+
+.data-table th {
+  white-space: nowrap;
+}
+
+.data-table--laws {
+  margin-top: 24px;
+}
+
+.law-form {
+  display: grid;
+  gap: 12px;
+  max-width: 800px;
+}
+
+.law-form--new {
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.form-input {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  margin-top: 4px;
+}
+
+.form-textarea {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  margin-top: 4px;
+  direction: rtl;
+}
+
+.admin-divider {
+  margin: 32px 0;
+}
+
+.articles-list {
+  display: grid;
+  gap: 20px;
+  margin-top: 20px;
+}
+
+.article-editor {
+  border: 1px solid #ddd;
+  padding: 16px;
+  border-radius: 8px;
+}
+
+.article-textarea {
+  width: 100%;
+  direction: rtl;
+  margin-top: 8px;
+}
+
+.article-editor-meta {
+  margin-top: 8px;
+}
+

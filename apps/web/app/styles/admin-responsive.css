@@ -1,0 +1,111 @@
+/* ===== Tables and admin surfaces on small screens ===== */
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.suggestions-main { max-width: 1000px; margin: 0 auto; padding: clamp(16px, 4vw, 2rem); }
+.suggestion-form { display: grid; gap: 1rem; margin: 2rem 0; }
+.suggestion-review-actions { display: flex; gap: .75rem; align-items: center; margin-top: 1rem; }
+
+/* On small screens tables become labeled cards instead of scrolling sideways. */
+@media (max-width: 768px) {
+  .table-scroll {
+    overflow: visible;
+  }
+
+  .data-table,
+  .data-table tbody,
+  .data-table tr,
+  .data-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .data-table tr {
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    background: #fff;
+  }
+
+  .data-table td {
+    display: block;
+    padding: 6px 0;
+    border: 0;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .data-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-weight: 700;
+    color: #6b7280;
+  }
+}
+
+@media (max-width: 1024px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-main {
+    padding: 22px 14px;
+  }
+
+  .admin-header-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .suggestions-main {
+    padding: 22px 14px;
+  }
+
+  .suggestion-form {
+    margin: 1.25rem 0;
+  }
+
+  .suggestion-review-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar,
+  .sidebar-backdrop {
+    transition: none;
+  }
+}
+
+
+.suggestion-form label, .article-editor label { display: grid; gap: .4rem; }
+.suggestion-form input, .suggestion-form select, .suggestion-form textarea, .suggestion-review-actions input { width: 100%; padding: .65rem; }
+.suggestion-review-card { border: 1px solid #ddd; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+.suggestion-proposed-text { white-space: pre-wrap; font-family: inherit; padding: 1rem; background: #f7f7f7; border-radius: 8px; }
+.suggestion-review-actions form:last-child { display: flex; gap: .5rem; flex: 1; }
+.form-error { padding: .75rem 1rem; border-radius: 8px; background: #fdecea; color: #8f1d1d; border: 1px solid #f3b7b3; }
+.form-success { display: flex; gap: .75rem; align-items: center; justify-content: space-between; padding: .75rem 1rem; border-radius: 8px; background: #e7f6ec; color: #14532d; border: 1px solid #a9dfbd; }

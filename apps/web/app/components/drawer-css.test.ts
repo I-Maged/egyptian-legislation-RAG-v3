@@ -4,14 +4,26 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-const cssPath = [
-  resolve(process.cwd(), "apps/web/app/globals.css"),
-  resolve(process.cwd(), "app/globals.css"),
-].find((candidate) => existsSync(candidate));
+const cssRoot = [
+  resolve(process.cwd(), "apps/web/app/styles"),
+  resolve(process.cwd(), "app/styles"),
+].find((candidate) => existsSync(resolve(candidate, "base.css")));
 
-if (!cssPath) throw new Error("Cannot locate apps/web/app/globals.css");
+if (!cssRoot) throw new Error("Cannot locate apps/web/app/styles");
 
-const css = readFileSync(cssPath, "utf8");
+const css = [
+  "base.css",
+  "layout.css",
+  "chat.css",
+  "workspace.css",
+  "sidebar.css",
+  "chat-responsive.css",
+  "admin.css",
+  "auth.css",
+  "admin-responsive.css",
+]
+  .map((file) => readFileSync(resolve(cssRoot, file), "utf8"))
+  .join("\n");
 
 /** Extract a selector's rule body without depending on formatting. */
 function ruleBody(selector: string, source = css): string {
