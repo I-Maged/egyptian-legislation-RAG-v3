@@ -24,15 +24,11 @@ import type {
 
 import type { Citation, Message } from "@/app/types/types";
 
-import {
-  CHAT_QUERY_COUNTER_THRESHOLD,
-  CHAT_QUERY_TOO_LONG_MESSAGE,
-  MAX_CHAT_QUERY_LENGTH,
-} from "@/lib/chat-limits";
+import { MAX_CHAT_QUERY_LENGTH } from "@/lib/chat-limits";
 import { buildCorpusLine, type CorpusFacts } from "@/lib/utils/corpus-line";
 import { formatCitation, formatLawName } from "@/lib/utils/format-citation";
-import { textDirection } from "@/lib/utils/text-direction";
 
+import { Composer } from "./composer";
 import { FeedbackControls } from "./feedback-controls";
 import { MessageContent } from "./chat-message-content";
 import { useNavbarAction, useSidebarHistory } from "./navbar";
@@ -218,9 +214,6 @@ export default function Chat({
   const [activeCitation, setActiveCitation] = useState<Citation | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const chatAreaRef = useRef<HTMLElement>(null);
-  const queryLength = input.trim().length;
-  const showQueryCounter = queryLength >= CHAT_QUERY_COUNTER_THRESHOLD;
-  const queryTooLong = queryLength > MAX_CHAT_QUERY_LENGTH;
 
   const handleNewChat = useCallback(() => {
     setMessages([]);
@@ -399,15 +392,6 @@ export default function Chat({
     }
   }
 
-  function handleKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      void submit();
-    }
-  }
-
-  const inputDirection = textDirection(input);
-
   return (
     <div className="workspace">
       <main className="shell">
@@ -521,50 +505,13 @@ export default function Chat({
         )}
       </section>
 
-      <form className="composer-wrap" onSubmit={submit}>
-        <div className="composer">
-          <textarea
-            ref={inputRef}
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="اكتب سؤالك القانوني..."
-            rows={1}
-            disabled={loading}
-            aria-label="السؤال القانوني"
-            aria-describedby={
-              showQueryCounter ? "chat-query-counter" : undefined
-            }
-            aria-invalid={queryTooLong || undefined}
-            dir={inputDirection}
-            style={{ direction: inputDirection }}
-          />
-          <button
-            type="submit"
-            className="send"
-            disabled={loading || !input.trim() || queryTooLong}
-            aria-label="إرسال"
-          >
-            ↑
-          </button>
-        </div>
-        {showQueryCounter && (
-          <div
-            id="chat-query-counter"
-            className={`composer-counter${queryTooLong ? " composer-counter--warning" : ""}`}
-            aria-live="polite"
-          >
-            <span>
-              {queryLength} / {MAX_CHAT_QUERY_LENGTH}
-            </span>
-            {queryTooLong && <span>{CHAT_QUERY_TOO_LONG_MESSAGE}</span>}
-          </div>
-        )}
-        <div className="disclaimer">
-          الإجابة تجريبية وليست استشارة قانونية ملزمة. الأسئلة تُرسَل إلى
-          نموذج ذكاء اصطناعي مجاني وقد يراجعها بشر، فلا تكتب بيانات شخصية.
-        </div>
-      </form>
+      <Composer
+        input={input}
+        onInputChange={setInput}
+        onSubmit={submit}
+        loading={loading}
+        textareaRef={inputRef}
+      />
 
       {activeCitation && (
         <div
