@@ -8,6 +8,7 @@ import {
   deleteConversation,
   getConversationForUser,
   getConversationOwnership,
+  getRecentConversationMessages,
   listConversations,
 } from "./conversation.repository";
 
@@ -394,6 +395,50 @@ describe("conversation repository", () => {
     });
 
     expect(messages).toHaveLength(0);
+  });
+
+  it("loads a bounded window of recent messages for the owner only", async () => {
+    const conversation = await createConversation({ userId: testUserId });
+
+    for (let index = 1; index <= 8; index += 1) {
+      await appendMessage({
+        conversationId: conversation.id,
+        userId: testUserId,
+        role: index % 2 === 1 ? "USER" : "ASSISTANT",
+        content: `رسالة-${index}`,
+      });
+      await waitFor(5);
+    }
+
+    const own = await getRecentConversationMessages(
+      conversation.id,
+      testUserId,
+    );
+    const foreign = await getRecentConversationMessages(
+      conversation.id,
+      otherUserId,
+    );
+
+    expect(own.map((message) => message.content)).toEqual([
+      "رسالة-3",
+      "رسالة-4",
+      "رسالة-5",
+      "رسالة-6",
+      "رسالة-7",
+      "رسالة-8",
+    ]);
+    expect(own.map((message) => message.role)).toEqual([
+      "USER",
+      "ASSISTANT",
+      "USER",
+      "ASSISTANT",
+      "USER",
+      "ASSISTANT",
+    ]);
+    expect(foreign).toEqual([]);
+    await expect(
+      getRecentConversationMessages(conversation.id, testUserId, 0),
+    ).rejects.toThrow("Invalid recent-message limit");
   });
 
   it("deletes a conversation and cascades to messages", async () => {

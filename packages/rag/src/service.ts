@@ -6,10 +6,14 @@ import type { GenerationProvider } from "@egyptian-law/generation";
 import { sanitizeGeneratedAnswer } from "@egyptian-law/generation";
 
 import { CITATION_FORMAT_RULE } from "./citation-rule";
+import { formatConversationHistory } from "./history";
+import { rewriteFollowUpQuery } from "./query-rewrite";
 
 import type {
   RagCitation,
   RagContextDocument,
+  RagHistoryMessage,
+  RagQueryRewrite,
   RagRequest,
   RagResponse,
   RagRetrievalResult,
@@ -25,6 +29,13 @@ export interface RagServiceOptions {
   temperature?: number;
 
   maxTokens?: number;
+
+  /**
+   * Rewrite follow-up questions for retrieval only. Defaults to true; the
+   * factory resolves `RAG_QUERY_REWRITE_ENABLED` and keeps it always on in
+   * production.
+   */
+  queryRewriteEnabled?: boolean;
 }
 
 const DEFAULT_SYSTEM_PROMPT = `
@@ -122,6 +133,21 @@ function buildContext(retrieved: RagRetrievalResult[]): {
     documents,
     text,
   };
+}
+
+function buildHistoryBlock(history: RagHistoryMessage[]): string {
+  const historyText = formatConversationHistory(history);
+
+  if (!historyText) {
+    return "";
+  }
+
+  return `
+المحادثة السابقة (لتوضيح الإشارات والضمائر فقط):
+${historyText}
+
+تنبيه إلزامي: المحادثة السابقة ليست دليلًا قانونيًا وليست مصدرًا، والإجابة السابقة ليست مصدرًا. استخدمها فقط لفهم ما يشير إليه السؤال الحالي. يجب أن تأتي كل حكم قانوني وكل استشهاد حصريًا من النصوص القانونية المسترجعة أدناه، ولا تستشهد بأي جزء من المحادثة السابقة.
+`.trim();
 }
 
 function buildUserPrompt(query: string, context: string): string {
@@ -303,9 +329,36 @@ export class RagService {
       throw new Error(`Invalid candidateTopK: ${candidateTopK}`);
     }
 
+    const history = request.history ?? [];
+
+    let queryRewrite: RagQueryRewrite = { applied: false, durationMs: 0 };
+    let retrievalQuery = query;
+
+    if (history.length > 0 && this.options.queryRewriteEnabled !== false) {
+      const rewrite = await rewriteFollowUpQuery(
+        this.generator,
+        query,
+        history,
+      );
+
+      queryRewrite = {
+        applied: rewrite.applied,
+        durationMs: rewrite.durationMs,
+      };
+      retrievalQuery = rewrite.query;
+
+      if (rewrite.applied) {
+        console.debug("[rag] query rewrite applied", {
+          originalQuestion: query,
+          rewrittenQuestion: rewrite.query,
+          durationMs: rewrite.durationMs,
+        });
+      }
+    }
+
     const retrievalStartedAt = performance.now();
 
-    const retrieved = await this.retriever.retrieve(query, {
+    const retrieved = await this.retriever.retrieve(retrievalQuery, {
       topK,
       candidateTopK,
       ...request.retrieval,
@@ -325,6 +378,7 @@ export class RagService {
           documents: [],
           text: "",
         },
+        queryRewrite,
         retrieval: {
           durationMs: retrievalDurationMs,
         },
@@ -350,12 +404,18 @@ export class RagService {
 
     const systemPrompt = systemParts.join("\n\n");
 
+    const historyBlock = buildHistoryBlock(history);
+    const baseUserPrompt = buildUserPrompt(query, context.text);
+    const userPrompt = historyBlock
+      ? `${historyBlock}\n\n${baseUserPrompt}`
+      : baseUserPrompt;
+
     const startedAt = performance.now();
 
     const generationResponse = await this.generator.generate({
       system: systemPrompt,
 
-      prompt: buildUserPrompt(query, context.text),
+      prompt: userPrompt,
 
       ...(this.options.temperature !== undefined
         ? {
@@ -430,6 +490,8 @@ export class RagService {
       retrieved,
 
       context,
+
+      queryRewrite,
 
       retrieval: {
         durationMs: retrievalDurationMs,

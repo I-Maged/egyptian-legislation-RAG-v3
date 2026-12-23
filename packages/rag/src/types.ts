@@ -78,12 +78,27 @@ export interface RagCitation {
   pageEnd: number | null;
 }
 
+export interface RagHistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface RagQueryRewrite {
+  /** True only when a non-empty standalone query replaced the original. */
+  applied: boolean;
+  /** Wall time spent in the rewrite model call; 0 when it was skipped. */
+  durationMs: number;
+}
+
 export interface RagRequest {
   query: string;
 
   retrieval?: RagRetrievalOptions;
 
   systemInstruction?: string;
+
+  /** Recent completed turns, loaded server-side from the owned conversation. */
+  history?: RagHistoryMessage[];
 }
 
 export interface RagResponse {
@@ -102,6 +117,8 @@ export interface RagResponse {
   retrieved: RagRetrievalResult[];
 
   context: RagContext;
+
+  queryRewrite: RagQueryRewrite;
 
   retrieval: {
     durationMs: number;

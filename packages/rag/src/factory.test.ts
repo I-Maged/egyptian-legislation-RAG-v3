@@ -84,4 +84,41 @@ describe("getRagService provider selection", () => {
     expect(embeddingProvider).toBeInstanceOf(CloudflareEmbeddingProvider);
     expect(embeddingProvider.model).toBe("@cf/baai/bge-large-en-v1.5");
   });
+
+  it("resolves the query rewrite flag from env, always on in production", () => {
+    const enabledIn = (env: Record<string, string | undefined>) =>
+      (
+        getRagService({ env }) as unknown as {
+          options: { queryRewriteEnabled?: boolean };
+        }
+      ).options.queryRewriteEnabled;
+
+    expect(enabledIn({})).toBe(true);
+    expect(
+      enabledIn({
+        NODE_ENV: "development",
+        RAG_QUERY_REWRITE_ENABLED: "false",
+      }),
+    ).toBe(false);
+    expect(
+      enabledIn({
+        NODE_ENV: "production",
+        RAG_QUERY_REWRITE_ENABLED: "false",
+      }),
+    ).toBe(true);
+    expect(enabledIn({ NODE_ENV: "production" })).toBe(true);
+    expect(
+      enabledIn({
+        VERCEL: "1",
+        RAG_QUERY_REWRITE_ENABLED: "0",
+        GENERATION_PROVIDER: "gemini",
+        GENERATION_MODEL: "gemini-2.5-flash",
+        GEMINI_API_KEY: "test-key",
+        EMBEDDING_PROVIDER: "cloudflare",
+        EMBEDDING_MODEL: "@cf/baai/bge-m3",
+        CLOUDFLARE_ACCOUNT_ID: "acct-123",
+        CLOUDFLARE_API_TOKEN: "cf-token",
+      }),
+    ).toBe(true);
+  });
 });

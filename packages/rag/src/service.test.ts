@@ -602,4 +602,181 @@ describe("createRagService", () => {
     expect(response.droppedCitationCount).toBe(0);
     expect(warn).not.toHaveBeenCalled();
   });
+
+  it("rewrites a follow-up for retrieval only and keeps the original question for generation", async () => {
+    vi.spyOn(console, "debug").mockImplementation(() => {});
+
+    const retriever = createRetriever([createRetrievalResult()]);
+    const generate = vi
+      .fn()
+      .mockResolvedValueOnce({
+        answer: "ما هي مدة الإخطار في حالة إنهاء عقد العمل غير محدد المدة؟",
+        metadata: { model: "test-model", durationMs: 12 },
+      })
+      .mockResolvedValueOnce({
+        answer: "وفقًا للمادة [1]، المدة ستون يومًا.",
+        metadata: { model: "test-model", durationMs: 30 },
+      });
+    const provider: GenerationProvider = { model: "test-model", generate };
+    const service = createRagService(retriever, provider);
+    const followUp = "وإيه مدة الإخطار في الحالة دي؟";
+    const history = [
+      {
+        role: "user" as const,
+        content: "ما هي مدة الإخطار لإنهاء عقد العمل غير محدد المدة؟",
+      },
+      {
+        role: "assistant" as const,
+        content: "وفقًا للمادة [1]، المدة ستون يومًا.",
+      },
+    ];
+
+    const response = await service.answer({ query: followUp, history });
+
+    expect(retriever.retrieve).toHaveBeenCalledWith(
+      "ما هي مدة الإخطار في حالة إنهاء عقد العمل غير محدد المدة؟",
+      expect.objectContaining({ topK: 5 }),
+    );
+    expect(generate).toHaveBeenCalledTimes(2);
+
+    const rewriteRequest = generate.mock.calls[0]![0];
+    expect(rewriteRequest).toMatchObject({
+      temperature: 0,
+      maxTokens: 128,
+    });
+    expect(rewriteRequest.system).toContain("يُمنع منعًا باتًا إضافة أي تفاصيل");
+
+    const generationRequest = generate.mock.calls[1]![0];
+    expect(generationRequest.prompt).toContain(`السؤال:\n\n${followUp}`);
+    expect(generationRequest.prompt).toContain("المحادثة السابقة");
+    expect(generationRequest.prompt).toContain("ليست دليلًا قانونيًا وليست مصدرًا");
+    expect(generationRequest.prompt).toContain("الإجابة السابقة ليست مصدرًا");
+    expect(generationRequest.prompt).toContain(
+      "يجب أن تأتي كل حكم قانوني وكل استشهاد حصريًا من النصوص القانونية المسترجعة",
+    );
+    expect(generationRequest.prompt).toContain("النص القانوني للمادة الأولى.");
+
+    expect(response.queryRewrite).toMatchObject({ applied: true });
+    expect(response.queryRewrite.durationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("skips the rewrite model call on the first turn", async () => {
+    const retriever = createRetriever([createRetrievalResult()]);
+    const generationProvider = createGenerationProvider();
+    const service = createRagService(retriever, generationProvider);
+
+    const response = await service.answer({ query: "ما هي المادة الأولى؟" });
+
+    expect(generationProvider.generate).toHaveBeenCalledTimes(1);
+    expect(retriever.retrieve).toHaveBeenCalledWith(
+      "ما هي المادة الأولى؟",
+      expect.anything(),
+    );
+
+    const request = vi.mocked(generationProvider.generate).mock.calls[0]![0];
+    expect(request.prompt).not.toContain("المحادثة السابقة");
+    expect(request.prompt).toContain("السؤال:\n\nما هي المادة الأولى؟");
+
+    expect(response.queryRewrite).toEqual({ applied: false, durationMs: 0 });
+  });
+
+  it("falls back to the original query when the rewrite call fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const retriever = createRetriever([createRetrievalResult()]);
+    const generate = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("rewrite unavailable"))
+      .mockResolvedValueOnce({
+        answer: "وفقًا للمادة [1]، المدة ستون يومًا.",
+        metadata: { model: "test-model", durationMs: 30 },
+      });
+    const provider: GenerationProvider = { model: "test-model", generate };
+    const service = createRagService(retriever, provider);
+
+    const response = await service.answer({
+      query: "وإيه المدة في الحالة دي؟",
+      history: [
+        { role: "user", content: "ما هي مدة الإخطار؟" },
+        { role: "assistant", content: "المدة ستون يومًا." },
+      ],
+    });
+
+    expect(retriever.retrieve).toHaveBeenCalledWith(
+      "وإيه المدة في الحالة دي؟",
+      expect.anything(),
+    );
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(response.answer).toContain("[1]");
+    expect(response.queryRewrite.applied).toBe(false);
+    expect(response.queryRewrite.durationMs).toBeGreaterThanOrEqual(0);
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it("skips the rewrite call when disabled but still passes history to generation", async () => {
+    const retriever = createRetriever([createRetrievalResult()]);
+    const generationProvider = createGenerationProvider();
+    const service = createRagService(retriever, generationProvider, {
+      queryRewriteEnabled: false,
+    });
+
+    const response = await service.answer({
+      query: "وإيه المدة في الحالة دي؟",
+      history: [
+        { role: "user", content: "ما هي مدة الإخطار؟" },
+        { role: "assistant", content: "المدة ستون يومًا." },
+      ],
+    });
+
+    expect(generationProvider.generate).toHaveBeenCalledTimes(1);
+    expect(retriever.retrieve).toHaveBeenCalledWith(
+      "وإيه المدة في الحالة دي؟",
+      expect.anything(),
+    );
+
+    const request = vi.mocked(generationProvider.generate).mock.calls[0]![0];
+    expect(request.prompt).toContain("المحادثة السابقة");
+    expect(request.prompt).toContain("ما هي مدة الإخطار؟");
+
+    expect(response.queryRewrite).toEqual({ applied: false, durationMs: 0 });
+  });
+
+  it("rejects a citation that exists only in history and not in retrieved passages", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "debug").mockImplementation(() => {});
+
+    const retriever = createRetriever([createRetrievalResult()]);
+    const generate = vi
+      .fn()
+      .mockResolvedValueOnce({
+        answer: "ما هي مدة الإخطار؟",
+        metadata: { model: "test-model", durationMs: 5 },
+      })
+      .mockResolvedValueOnce({
+        answer: "وفقًا للإجابة السابقة [2]، المدة ستون يومًا.",
+        metadata: { model: "test-model", durationMs: 20 },
+      });
+    const provider: GenerationProvider = { model: "test-model", generate };
+    const service = createRagService(retriever, provider);
+
+    const response = await service.answer({
+      query: "وإيه المدة في الحالة دي؟",
+      history: [
+        { role: "user", content: "ما هي مدة الإخطار؟" },
+        {
+          role: "assistant",
+          content: "وفقًا للفقرة غير المسترجعة [2]، المدة ستون يومًا.",
+        },
+      ],
+    });
+
+    expect(response.retrieved.map((result) => result.chunk.id)).toEqual([
+      "chunk-1",
+    ]);
+    expect(response.citations).toEqual([]);
+    expect(response.citationsDegraded).toBe(true);
+    expect(response.droppedCitationIds).toEqual(["[2]"]);
+    expect(response.answer).toBe(
+      "المعلومات المتاحة لا تكفي للإجابة بشكل موثوق.",
+    );
+  });
 });
