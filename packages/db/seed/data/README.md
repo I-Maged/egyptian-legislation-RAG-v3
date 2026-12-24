@@ -1,18 +1,12 @@
 # Pre-seeded database dumps (gitignored, machine-specific)
 
-**Recruiters / demo users:** you do NOT create this file — download
-`corpus-public.dump` from the latest **GitHub Release** and save it here as
-`corpus.dump`. It contains the full public legal corpus (documents, chunks,
-embeddings, migrations) with all private rows (users, conversations,
-messages, feedback) stripped. Then start with
-`docker compose -f docker-compose.pull.yml up -d`.
+The repository ships no public dump: the corpus is loaded from the committed
+data with `reindex:db`.
 
-**Maintainers:** to regenerate the public dump from a migrated + ingested DB:
-
-Place **one** of these files here to ship a pre-loaded legal corpus.
-The directory is mounted read-only at `/seed` in the `postgres` service,
-and `../init/01-restore.sh` restores it on **first** init only
-(empty `postgres_data` volume).
+**Maintainers:** to create a dump from a migrated + ingested DB, place **one**
+of these files here. The directory is mounted read-only at `/seed` in the
+`postgres` service, and `../init/01-restore.sh` restores it on **first** init
+only (empty `postgres_data` volume).
 
 | File          | Format                              | How to create (against a migrated + ingested DB) |
 |---------------|-------------------------------------|--------------------------------------------------|
