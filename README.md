@@ -12,6 +12,10 @@ This started as my master's thesis and is now deployed and running on hosted pro
 
 The hard part was citations. The model does not reliably write the markers the prompt asks for: it puts an article number, a page number or Arabic-Indic digits where the index of the retrieved source belongs, sometimes inside brackets of its own. A parser that only accepts `[n]` throws real citations away, so a correct answer arrives looking unsourced. The pipeline now reads what the model actually wrote, resolves every marker against the retrieved chunks, drops the ones it cannot resolve, refuses outright when nothing survives, and marks the answer as degraded when only some markers dropped, keeping the sentence the model wrote. That state is stored with the answer, so the notice survives a reload.
 
+Clicking a citation card opens the article it came from:
+
+<img src="docs/screenshots/citation-modal.png" alt="Citation modal showing the law, article and page, the full article text and its Official Gazette reference" width="576">
+
 ## What it does
 
 - Retrieves over 802 article-level chunks from 16 documents: the labour law (No. 14 of 2025), the unified public finance law (No. 6 of 2022), and 14 personal-status statutes covering inheritance, wills, guardianship and the litigation rules around them.
@@ -111,21 +115,21 @@ Without it the build fails on the first import of `@egyptian-law/db`. This is th
 
 **Environment variables** (all server-side, none prefixed `NEXT_PUBLIC_`):
 
-| Variable                                        | Value on Vercel                                                   |
-| :---------------------------------------------- | :---------------------------------------------------------------- |
-| `DATABASE_URL`                                  | Neon pooled connection string (host contains `-pooler`)           |
-| `AUTH_SECRET`                                   | `openssl rand -hex 32`                                            |
-| `SIGNUP_ACCESS_CODE`                            | the shared code you hand out; sign-up fails closed without it     |
-| `CRON_SECRET`                                   | `openssl rand -hex 32`, also a GitHub Actions secret              |
-| `GENERATION_PROVIDER`                           | `gemini` (required: `VERCEL=1` refuses Ollama)                    |
-| `GENERATION_MODEL`                              | a Gemini model id from Google AI Studio; must start with `gemini` |
-| `GEMINI_API_KEY`                                | Google AI Studio key                                              |
-| `EMBEDDING_PROVIDER`                            | `cloudflare`                                                      |
-| `EMBEDDING_MODEL`                               | `@cf/baai/bge-m3`                                                 |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Workers AI account and token                                      |
-| `SENTRY_DSN`                                    | Sentry project DSN (errors only, never questions or answers)      |
-| `SENTRY_ENVIRONMENT`                            | optional; defaults to the Vercel environment (`production`, `preview` or `development`) |
-| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Sentry build credentials for source-map upload; Vercel only   |
+| Variable                                            | Value on Vercel                                                                         |
+| :-------------------------------------------------- | :-------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                      | Neon pooled connection string (host contains `-pooler`)                                 |
+| `AUTH_SECRET`                                       | `openssl rand -hex 32`                                                                  |
+| `SIGNUP_ACCESS_CODE`                                | the shared code you hand out; sign-up fails closed without it                           |
+| `CRON_SECRET`                                       | `openssl rand -hex 32`, also a GitHub Actions secret                                    |
+| `GENERATION_PROVIDER`                               | `gemini` (required: `VERCEL=1` refuses Ollama)                                          |
+| `GENERATION_MODEL`                                  | a Gemini model id from Google AI Studio; must start with `gemini`                       |
+| `GEMINI_API_KEY`                                    | Google AI Studio key                                                                    |
+| `EMBEDDING_PROVIDER`                                | `cloudflare`                                                                            |
+| `EMBEDDING_MODEL`                                   | `@cf/baai/bge-m3`                                                                       |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`     | Workers AI account and token                                                            |
+| `SENTRY_DSN`                                        | Sentry project DSN (errors only, never questions or answers)                            |
+| `SENTRY_ENVIRONMENT`                                | optional; defaults to the Vercel environment (`production`, `preview` or `development`) |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Sentry build credentials for source-map upload; Vercel only                             |
 
 **Error tracking (Sentry).** Server-side only: `apps/web/sentry.server.config.ts` is initialised from `apps/web/instrumentation.ts` after the existing config validation, and Next's `onRequestError` hook captures route handler and server action errors without per-route try/catch blocks. Only errors are sent, never questions or answers: performance tracing, logs, Session Replay, PII, request headers/cookies/query strings/bodies, user identity, console breadcrumbs and breadcrumbs carrying request or response bodies are disabled or stripped. These safeguards are tested in `apps/web/lib/sentry-before-send.test.ts`. There is no client-side Sentry SDK in this change. Set up a Sentry email alert for new issues (in Sentry: **Alerts → Create Alert → Issues → When a new issue is created → Email → your address**); the free tier includes 5,000 errors a month, so keep event volume in mind. `SENTRY_DSN` and `SENTRY_ENVIRONMENT` are runtime variables for Vercel; `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` are build-time credentials for source-map upload and belong only in Vercel, never in a local `.env`. A local build without those three credentials succeeds and simply skips source-map upload.
 
@@ -173,6 +177,10 @@ RAGAS 0.4.3, top 10 retrieval, 40 candidates:
 To rerun: `npm run evaluation:financial:full` (or `:personal:full`), which chains the internal benchmark, the RAGAS export, the evaluation, the claim-level faithfulness diagnostic and the inspection report. The Python evaluator lives in `evaluation/ragas/` and is not containerized.
 
 BM25 and hybrid retrieval are implemented and were benchmarked, but their result tables are not here: those runs are not committed under `data/evaluation/`, and a number nobody can regenerate is worse than no number. The comparison code is in `packages/db/src/repositories/` and `packages/ingestion/src/retrieval/`.
+
+**Live quality view.** Evaluation is offline and fixed; the deployed app also records every answer as a `RagRun`, and `/admin` reads those rows back as corpus counts, latency percentiles and citation quality for the window you pick. The capture below is production traffic over seven days, not the evaluation set.
+
+![Admin dashboard showing corpus counts, retrieval and generation latency percentiles, and citation quality from production traffic](docs/screenshots/admin-quality.png)
 
 ## Limitations
 
