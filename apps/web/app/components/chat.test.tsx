@@ -1,4 +1,5 @@
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -26,6 +27,7 @@ import {
 import Chat from "./chat";
 import NavbarDefault, { NavbarProvider } from "./navbar";
 import Sidebar from "./sidebar";
+import { announceDrawerOpened } from "./ui-events";
 import { UserProvider } from "./user-provider";
 
 const Navbar = NavbarDefault;
@@ -240,6 +242,26 @@ describe("Chat citation modal", () => {
     expect(overlay).not.toBeNull();
 
     fireEvent.click(overlay as Element);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("closes the citation modal when the drawer opens", async () => {
+    mockResponse();
+
+    const user = await (async () => {
+      render(<Chat />);
+
+      return askQuestion("سؤال");
+    })();
+
+    await user.click(await screen.findByRole("button", { name: "[1]" }));
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    act(() => {
+      announceDrawerOpened();
+    });
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });

@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { signOut } from "@/app/actions/auth";
 
 import ConversationsSidebar from "./conversations-sidebar";
+import { focusEntryIndex } from "./focus-entry";
 import {
   useNavbarActionValue,
   useSidebarControls,
@@ -17,6 +18,7 @@ import {
   useIsomorphicLayoutEffect,
 } from "./sidebar-viewport";
 import { useUser } from "./user-provider";
+import { announceDrawerOpened } from "./ui-events";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -92,7 +94,9 @@ export default function Sidebar() {
       return;
     }
 
+    const wasOpen = wasModalOpen.current;
     wasModalOpen.current = true;
+    if (!wasOpen) announceDrawerOpened();
     const drawer = drawerRef.current;
 
     closeButtonRef.current?.focus();
@@ -125,19 +129,23 @@ export default function Sidebar() {
       if (event.key !== "Tab") return;
 
       const focusables = getFocusables();
-      const first = focusables[0];
-      if (!first || !drawer) return;
+      const entryIndex = focusEntryIndex({
+        shiftKey: event.shiftKey,
+        count: focusables.length,
+      });
+      if (entryIndex === null || !drawer) return;
 
       const active = document.activeElement;
 
       // Focus can arrive from the page behind the drawer (e.g. the toggle).
-      // Take it back to the top rather than letting the browser wander off.
+      // Enter from the matching end rather than letting the browser wander off.
       if (!active || !drawer.contains(active)) {
         event.preventDefault();
-        first.focus();
+        focusables[entryIndex]!.focus();
         return;
       }
 
+      const first = focusables[0]!;
       const last = focusables[focusables.length - 1]!;
 
       if (event.shiftKey && active === first) {

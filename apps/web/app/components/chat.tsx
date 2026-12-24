@@ -33,6 +33,7 @@ import { CitationModal } from "./citation-modal";
 import { Composer } from "./composer";
 import { MessageList } from "./message-list";
 import { useNavbarAction, useSidebarHistory } from "./navbar";
+import { onDrawerOpened } from "./ui-events";
 import { useUser } from "./user-provider";
 
 function toLocalMessages(messages: ConversationMessage[]): Message[] {
@@ -251,8 +252,14 @@ export default function Chat({
     }
 
     window.addEventListener("keydown", handleKeyDown);
+    const stopListeningForDrawer = onDrawerOpened(() => {
+      setActiveCitation(null);
+    });
 
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      stopListeningForDrawer();
+    };
   }, [activeCitation]);
 
   // Keep the newest turn in view: the question, the typing indicator, the
