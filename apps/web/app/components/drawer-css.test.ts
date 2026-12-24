@@ -97,6 +97,12 @@ function pixelValue(body: string, property: "width" | "height"): number {
   return match ? Number(match[1]) : 0;
 }
 
+function zIndex(selector: string): number {
+  const match = /\bz-index\s*:\s*(-?\d+)\s*;/i.exec(ruleBody(selector));
+  if (!match) throw new Error(`Missing z-index for ${selector}`);
+  return Number(match[1]);
+}
+
 describe("drawer stylesheet contract", () => {
   it("delays visibility on close but not on open", () => {
     const closed = visibilityTiming(ruleBody(".app-sidebar"));
@@ -149,5 +155,14 @@ describe("drawer stylesheet contract", () => {
     expect(
       ruleBody(".message.assistant .message-body"),
     ).toMatch(/max-width\s*:\s*68ch/);
+  });
+
+  it("keeps the citation modal above the drawer and backdrop", () => {
+    expect(zIndex(".app-sidebar")).toBeGreaterThan(
+      zIndex(".sidebar-backdrop"),
+    );
+    expect(zIndex(".citation-overlay")).toBeGreaterThan(
+      zIndex(".app-sidebar"),
+    );
   });
 });
