@@ -5,7 +5,7 @@ export default function NotFound() {
     <main className="shell" dir="rtl">
       <section className="chat-area">
         <div className="welcome">
-          <div className="welcome-icon">§</div>
+          <div className="welcome-icon">ق</div>
           <h1>الصفحة غير موجودة</h1>
           <p>لم نعثر على الصفحة المطلوبة.</p>
           <div className="page-actions">

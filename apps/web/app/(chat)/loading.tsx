@@ -3,7 +3,7 @@ export default function Loading() {
     <main className="shell" dir="rtl">
       <section className="chat-area">
         <div className="welcome">
-          <div className="welcome-icon">§</div>
+          <div className="welcome-icon">ق</div>
           <p>جارٍ تحميل المحادثة...</p>
           <div className="typing" aria-hidden="true">
             <span />
