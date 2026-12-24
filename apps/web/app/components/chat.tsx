@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  FormEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import {
   ChatRequestError,
@@ -15,16 +9,9 @@ import {
   fetchConversations,
   sendChatMessage,
 } from "@/lib/api";
-import type {
-  ConversationMessage,
-  ConversationSummary,
-} from "@/lib/api";
+import type { ConversationMessage, ConversationSummary } from "@/lib/api";
 
-import type {
-  Citation,
-  Message,
-  MessageFeedbackType,
-} from "@/app/types/types";
+import type { Citation, Message, MessageFeedbackType } from "@/app/types/types";
 
 import { MAX_CHAT_QUERY_LENGTH } from "@/lib/chat-limits";
 import { buildCorpusLine, type CorpusFacts } from "@/lib/utils/corpus-line";
@@ -176,11 +163,7 @@ async function recoverSavedAnswer(
   return null;
 }
 
-export default function Chat({
-  corpusFacts,
-}: {
-  corpusFacts?: CorpusFacts;
-}) {
+export default function Chat({ corpusFacts }: { corpusFacts?: CorpusFacts }) {
   const { user: sessionUser } = useUser();
   const corpusLine = corpusFacts ? buildCorpusLine(corpusFacts) : null;
   const [messages, setMessages] = useState<Message[]>([]);
@@ -301,10 +284,7 @@ export default function Chat({
     setLoading(true);
 
     try {
-      const payload = await sendChatMessage(
-        query,
-        conversationId ?? undefined,
-      );
+      const payload = await sendChatMessage(query, conversationId ?? undefined);
 
       if (payload.conversationId) {
         if (!conversationId) {
@@ -344,12 +324,14 @@ export default function Chat({
         (!(error instanceof ChatRequestError) || error.status >= 500);
 
       const recovered = canHaveSavedAnswer
-        ? await recoverSavedAnswer(query, conversationId, requestStartedAt).catch(
-            (lookupError) => {
-              console.warn("[chat-recovery] lookup failed", lookupError);
-              return null;
-            },
-          )
+        ? await recoverSavedAnswer(
+            query,
+            conversationId,
+            requestStartedAt,
+          ).catch((lookupError) => {
+            console.warn("[chat-recovery] lookup failed", lookupError);
+            return null;
+          })
         : null;
 
       if (recovered) {
@@ -399,60 +381,56 @@ export default function Chat({
           </div>
         )}
         <section className="chat-area" ref={chatAreaRef}>
-        {messages.length === 0 ? (
-          <div className="welcome">
-            <h1>كيف يمكنني مساعدتك؟</h1>
-            <p>
-              اسأل عن مادة أو حكم أو قاعدة واردة في التشريعات المصرية الموجودة
-              في قاعدة المعرفة.
-            </p>
-            <div className="suggestions">
-              <button
-                onClick={() =>
-                  setInput("ما هي شروط إنهاء عقد العمل وفقًا لقانون العمل؟")
-                }
-              >
-                شروط إنهاء عقد العمل
-              </button>
-              <button
-                onClick={() =>
-                  setInput("ما الذي ينظمه قانون العمل بشأن الإجازات؟")
-                }
-              >
-                الإجازات في قانون العمل
-              </button>
-              <button
-                onClick={() =>
-                  setInput("ما هي مدة الإخطار المطلوبة قبل إنهاء عقد العمل؟")
-                }
-              >
-                مدة الإخطار
-              </button>
+          {messages.length === 0 ? (
+            <div className="welcome">
+              <h1>كيف يمكنني مساعدتك؟</h1>
+              <p>
+                اسأل عن مادة أو حكم أو قاعدة واردة في التشريعات المصرية الموجودة
+                في قاعدة المعرفة.
+              </p>
+              <div className="suggestions">
+                <button
+                  onClick={() =>
+                    setInput("ما الذي ينظمه قانون العمل بشأن الإجازات؟")
+                  }
+                >
+                  الإجازات في قانون العمل
+                </button>
+                <button
+                  onClick={() => setInput("ما هي أحكام الحساب الختامي للدولة؟")}
+                >
+                  الحساب الختامي
+                </button>
+                <button
+                  onClick={() => setInput("ما هي أحكام الولاية على المال؟")}
+                >
+                  الولاية على المال
+                </button>
+              </div>
+              {corpusLine && <p className="welcome-corpus">{corpusLine}</p>}
             </div>
-            {corpusLine && <p className="welcome-corpus">{corpusLine}</p>}
-          </div>
-        ) : (
-          <MessageList
-            messages={messages}
-            loading={loading}
-            onCitationClick={setActiveCitation}
-            onFeedbackChange={handleFeedbackChange}
-          />
-        )}
-      </section>
+          ) : (
+            <MessageList
+              messages={messages}
+              loading={loading}
+              onCitationClick={setActiveCitation}
+              onFeedbackChange={handleFeedbackChange}
+            />
+          )}
+        </section>
 
-      <Composer
-        input={input}
-        onInputChange={setInput}
-        onSubmit={submit}
-        loading={loading}
-        textareaRef={inputRef}
-      />
+        <Composer
+          input={input}
+          onInputChange={setInput}
+          onSubmit={submit}
+          loading={loading}
+          textareaRef={inputRef}
+        />
 
-      <CitationModal
-        citation={activeCitation}
-        onClose={() => setActiveCitation(null)}
-      />
+        <CitationModal
+          citation={activeCitation}
+          onClose={() => setActiveCitation(null)}
+        />
       </main>
     </div>
   );
