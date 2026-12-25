@@ -214,3 +214,54 @@ describe("sanitizeGeneratedAnswer emphasis boundaries", () => {
     expect(sanitizeGeneratedAnswer(text)).toBe(text);
   });
 });
+
+describe("sanitizeGeneratedAnswer leading preamble", () => {
+  it.each([
+    ["استنادًا", "إلى", "النصوص"],
+    ["استنادا", "على", "النصوص"],
+    ["بناءً", "على", "النصوص"],
+    ["بناء", "إلى", "النصوص"],
+    ["اعتمادًا", "على", "النصوص"],
+    ["اعتمادا", "إلى", "النصوص"],
+    ["وفقًا", "على", "النصوص"],
+    ["وفقا", "إلى", "النصوص"],
+    ["طبقًا", "على", "للنصوص"],
+    ["طبقا", "إلى", "للنصوص"],
+  ])("drops a standalone preamble opening with %s", (opener, preposition, noun) => {
+    expect(
+      sanitizeGeneratedAnswer(
+        `${opener} ${preposition} ${noun} القانونية المقدمة.`,
+      ),
+    ).toBe("");
+  });
+
+  it("drops a preamble that uses the لام form without a preposition", () => {
+    expect(
+      sanitizeGeneratedAnswer("وفقًا للنصوص القانونية المقدمة."),
+    ).toBe("");
+  });
+
+  it("strips an inline preamble and keeps the answer on the same line", () => {
+    expect(
+      sanitizeGeneratedAnswer(
+        "استنادًا إلى النصوص القانونية المقدمة: تنص المادة الخامسة على أن العامل يستحق أجره [1].",
+      ),
+    ).toBe("تنص المادة الخامسة على أن العامل يستحق أجره [1].");
+  });
+
+  it("keeps a real answer that mentions النصوص mid-sentence", () => {
+    const answer = "تسري أحكام القانون على النصوص الواردة في المادة الأولى [1].";
+
+    expect(sanitizeGeneratedAnswer(answer)).toBe(answer);
+  });
+
+  it("removes a preamble line and leaves only the real answer", () => {
+    const answer = "ينص القانون على ذلك في المادة الأولى [1].";
+
+    expect(
+      sanitizeGeneratedAnswer(
+        `استنادًا إلى النصوص القانونية المقدمة.\n\n${answer}`,
+      ),
+    ).toBe(answer);
+  });
+});

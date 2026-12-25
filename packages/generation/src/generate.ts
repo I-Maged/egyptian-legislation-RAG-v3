@@ -25,9 +25,51 @@ function stripMarkdownEmphasis(text: string): string {
     .replace(/(^|[^\p{L}\p{N}\p{M}_])\*\*(?=[^\p{L}\p{N}\p{M}_]|$)/gu, "$1");
 }
 
+const LEADING_PREAMBLE_PATTERN =
+  /^(?:استنادًا|استنادا|بناءً|بناء|اعتمادًا|اعتمادا|وفقًا|وفقا|طبقًا|طبقا)\s+(?:(?:على|إلى)\s+)?(?:النصوص|للنصوص)/u;
+
+const PREAMBLE_TAIL_WORDS = new Set([
+  "القانونية",
+  "المقدمة",
+  "المتاحة",
+  "المرفقة",
+  "الواردة",
+  "المذكورة",
+  "المعطاة",
+  "المعتمدة",
+  "المستخرجة",
+  "الرسمية",
+  "الخاصة",
+  "ذات",
+  "الصلة",
+]);
+
+function stripLeadingPreamble(line: string): string | null {
+  const match = LEADING_PREAMBLE_PATTERN.exec(line);
+
+  if (!match) return null;
+
+  let remainder = line.slice(match[0].length).replace(/^\s+/u, "");
+
+  while (remainder) {
+    const word = /^[^\s:؛،.\-–—]+/u.exec(remainder)?.[0];
+
+    if (!word || !PREAMBLE_TAIL_WORDS.has(word)) break;
+
+    remainder = remainder.slice(word.length).replace(/^\s+/u, "");
+  }
+
+  return remainder.replace(/^[\s:؛،.\-–—]+/u, "");
+}
+
 export function sanitizeGeneratedAnswer(answer: string): string {
   const lines = answer.trim().split(/\r?\n/);
   const cleaned = lines
+    .map((line, index) => {
+      if (index !== 0) return line;
+
+      return stripLeadingPreamble(line) ?? line;
+    })
     .filter((line) => {
       const normalized = line.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim();
 
