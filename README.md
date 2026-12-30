@@ -6,6 +6,8 @@ Ask a question in Arabic about Egyptian labour, public-finance or personal-statu
 
 **Live:** [egyptian-legislation-rag.vercel.app](https://egyptian-legislation-rag.vercel.app/). Answers come back in a few seconds. No account is needed for up to 5 questions an hour per IP address. An account, created with a shared access code, keeps your conversations and raises the budget to 20 questions an hour.
 
+**Demo video:** <https://youtu.be/AQzdPt-Wy4I>
+
 **Stack:** Next.js 16 on Vercel, Postgres 16 with pgvector on Neon, embeddings from Cloudflare Workers AI (`@cf/baai/bge-m3`), generation from Gemini, Prisma 7, TypeScript monorepo, Node 22\. Ollama with `bge-m3` and `gemma4` stays the default when you run it locally, offline, with no hosted account.
 
 This started as my master's thesis and is now deployed and running on hosted providers.
