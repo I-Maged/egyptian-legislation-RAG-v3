@@ -11,6 +11,7 @@ import type { LawChunk } from "@egyptian-law/core";
 import {
   buildCitations,
   CITATION_FORMAT_RULE,
+  CROSS_REFERENCE_RULE,
   createRagService,
   resolveCitations,
   serializeRagContextDocument,
@@ -396,6 +397,31 @@ describe("createRagService", () => {
 
     expect(customRequest?.system).toContain(CITATION_FORMAT_RULE);
     expect(customRequest?.prompt).toContain(CITATION_FORMAT_RULE);
+  });
+
+  it("carries the cross-reference rule in the system and user prompts", async () => {
+    const retriever = createRetriever([createRetrievalResult()]);
+
+    const generationProvider = createGenerationProvider();
+    const service = createRagService(retriever, generationProvider);
+
+    await service.answer({ query: "ما هي المادة الأولى؟" });
+
+    const request = vi.mocked(generationProvider.generate).mock.calls[0]?.[0];
+
+    expect(request?.system).toContain(CROSS_REFERENCE_RULE);
+    expect(request?.prompt).toContain(CROSS_REFERENCE_RULE);
+
+    const customProvider = createGenerationProvider();
+    const customService = createRagService(retriever, customProvider, {
+      systemPrompt: "تعليمات مخصصة من المتصل.",
+    });
+
+    await customService.answer({ query: "ما هي المادة الأولى؟" });
+
+    const customRequest = vi.mocked(customProvider.generate).mock.calls[0]?.[0];
+
+    expect(customRequest?.prompt).toContain(CROSS_REFERENCE_RULE);
   });
 
   it("resolves a valid citation without logging a drop", async () => {
